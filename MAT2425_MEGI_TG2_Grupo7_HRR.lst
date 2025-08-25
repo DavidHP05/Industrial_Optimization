@@ -1,0 +1,2197 @@
+GAMS 49.3.0  7de46a92 Mar 18, 2025          WEX-WEI x86 64bit/MS Windows - 05/21/25 18:20:41 Page 1
+G e n e r a l   A l g e b r a i c   M o d e l i n g   S y s t e m
+C o m p i l a t i o n
+
+
+   2   
+   3  option lp = cplex;
+   4   
+   5   
+   6  sets
+   7      i   / Espana, Portugal, Francia, NorteAfrica /      #Mercados
+   8      j    / A, B, C, D /                                 #Suministradores
+   9      k    / R1, R2, R3 /                                 #Refinerias
+  10      l   / gasolina, gasoil, queroseno /;                #Productos
+  11   
+  12  Scalars
+  13      m1 /100000/ #Mínimo de barriles comprados
+  14      m2 /500000/ #Máximo de barriles comprados
+  15          ;
+  16   
+  17  parameters
+  18      precio(j)         / A 47, B 49, C 53, D 51 /        # Precios de barriles segun suministrador
+  19   
+  20      transporte(j,k)   /
+  21                        A.R1 0.4, A.R2 0.3, A.R3 0.3,
+  22                        B.R1 0.4, B.R2 0.4, B.R3 0.4,
+  23                        C.R1 0.2, C.R2 0.5, C.R3 0.4,
+  24                        D.R1 0.4, D.R2 0.3, D.R3 0.2 /    # Costes de transporte a refinerias
+  25   
+  26      rendimiento(j,l)  /
+  27                        A.gasolina 72, A.gasoil 35, A.queroseno 10,
+  28                        B.gasolina 80, B.gasoil 37, B.queroseno 12,
+  29                        C.gasolina 69, C.gasoil 50, C.queroseno 8,
+  30                        D.gasolina 80, D.gasoil 20, D.queroseno 15 /  # Rendimiento materias obtenidas por barril
+  31   
+  32      demanda(l,i)      /
+  33                        gasolina.Espana 20000000, gasolina.Portugal 10000000, gasolina.Francia 10000000, gasolina.NorteAfrica 25000000,
+  34                        gasoil.Espana 15000000, gasoil.Portugal 6000000, gasoil.Francia 8000000, gasoil.NorteAfrica 10000000,
+  35                        queroseno.Espana 10000000, queroseno.Portugal 3000000, queroseno.Francia 4000000, queroseno.NorteAfrica 12000000 / # Demanda de materias por pais
+  36   
+  37   
+  38      ingresos(l,i)     /
+  39                        gasolina.Espana 0.5, gasolina.Portugal 0.45, gasolina.Francia 0.6, gasolina.NorteAfrica 0.55,
+  40                        gasoil.Espana 0.45, gasoil.Portugal 0.55, gasoil.Francia 0.45, gasoil.NorteAfrica 0.35,
+  41                        queroseno.Espana 0.15, queroseno.Portugal 0.10, queroseno.Francia 0.15, queroseno.NorteAfrica 0.12 /  # Ingresos netos por producto por pais
+  42   
+  43      manipulacion(l,k) /
+  44                        gasolina.R1 0.021, gasolina.R2 0.011, gasolina.R3 0.013,
+  45                        gasoil.R1 0.015, gasoil.R2 0.062, gasoil.R3 0.082,
+  46                        queroseno.R1 0.010, queroseno.R2 0.033, queroseno.R3 0.041 /  #Costes de manipulacion de producto en cada refineria
+  47                        ;
+  48   
+  49   
+  50   
+  51  positive variables
+  52      x(j)        #Barriles comprados a cada suministrador
+  53      y(j,k)      #Barriles enviados desde el suministrador j hasta la refineria k
+  54      z(k,l,i)      #Cantidad de litros vendidos desde la refinería k, del producto l al pais i
+  55   
+  56  variable beneficio;   #El beneficio es la variable que buscamos maximizar para este problema
+  57   
+  58  equations
+  59      limite_compra_1(j)
+  60      limite_compra_2(j)
+  61      demanda_max(l,i)
+  62      flujo_barriles(j)
+  63      flujo_productos(k,l)
+  64      ra
+  65      obj;
+  66   
+  67   
+  68  obj.. beneficio =e=
+  69      sum((l,i), ingresos(l,i)*sum(k,z(k,l,i)))                                    #Ingresos netos
+  70    - sum(j, x(j)*(precio(j)))                                            #Costes de compra
+  71    - sum((j,k), transporte(j,k)*y(j,k))                                  #Costes de transporte
+  72    - sum((l,k), manipulacion(l,k)*sum(j, rendimiento(j,l)*y(j,k)))       #Costes de manipulacion
+  73    ;
+  74   
+  75  #Restricciones 1
+  76  limite_compra_1(j)..
+  77      x(j) =g= m1 ;     #Barriles vendidos debe ser mayor que m1 = 100000
+  78   
+  79  limite_compra_2(j)..
+  80      x(j) =l= m2 ;     #Barriles vendidos debe ser menor que m2 = 500000
+  81   
+  82  demanda_max(l,i)..
+  83      sum(k,z(k,l,i)) =l= demanda(l,i) ;   #No se puede vender a un país más productos del que su demanda solicita
+  84   
+  85  flujo_barriles(j)..
+  86      sum(k, y(j,k)) =l= x(j) ;   #La suma total de barriles enviados a las refinerias será menor o igual a los barriles comprados a los suministradores
+  87   
+  88  flujo_productos(k,l)..
+  89      sum(i, z(k,l,i)) =l= sum(j, rendimiento(j,l)*y(j,k));   #La suma total del producto vendido a cada país desde cada refinería es menor o igual que el total del producto producido en ella
+  90   
+  91   
+  92  #Restricciones 2
+  93   
+  94  # La restricción 'ra' se ha añadido para mostrar otra solución del problema, ya que hemos visto que el problema tiene múltiples soluciones acotadas.
+  95  # Estamos forzando a que una variable sea no básica (en este caso es la variable de queroseno en Francia desde R1),
+  96  # ya que es nuestra candidata a variable que sale de la base
+  97   
+  98  ra..
+  99  z("R1","queroseno", "Francia") =e= 0;
+ 100   
+ 101  #El modelo1 se corresponde con la primera solución obtenida, sin la restricción 'ra'
+ 102   
+ 103  model modelo1 /limite_compra_1,
+ 104      limite_compra_2,
+ 105      demanda_max,
+ 106      flujo_barriles,
+ 107      flujo_productos,
+ 108      obj/ ;
+ 109   
+ 110  # Se fija la cantidad de queroseno en Francia (basado en la restricción 2)
+ 111  model modelo2 /limite_compra_1,
+ 112      limite_compra_2,
+ 113      demanda_max,
+ 114      flujo_barriles,
+ 115      flujo_productos,
+ 116      ra,
+ 117      obj/ ;
+ 118   
+ 119   
+ 120  solve modelo1 using mip maximizing beneficio ;
+ 121  * Calcular cuánto producto hemos producido de cada uno, para poder hacer mejor las comprobaciones
+ 122  Parameters totalProducido(l);
+ 123  # La siguiente línea de código se usa para comprobar resultados y entender mejor el funcionamiento del programa
+ 124  totalProducido(l) = sum(j, rendimiento(j,l)*sum(k, y.l(j,k)));
+ 125  * Mostrar los valores
+ 126  display x.l, y.l, z.l, beneficio.l, totalProducido;
+ 127   
+ 128  #Segunda solución
+ 129  solve modelo2 using mip maximizing beneficio ;
+ 130  display x.l, y.l, z.l, beneficio.l ;
+ 131   
+ 132  *Segunda parte de la práctica------------------------------------------------------------------------------------------------------------
+ 133  parameters
+ 134      #M(k)              /R1 10000000, R2 10000000, R3 10000000/       ¡¡¡¡¡¡QUITAR!!!!!!
+ 135      coste_fijo(k)     / R1 500000, R2 700000, R3 750000/        #Costes fijo de funcionamiento de refinería k
+ 136      min_porcentaje  /0.2/                                        #porcentaje mínimo de cada suministrador (restricción 7)
+ 137      max_porcentaje  /0.6/                                        #porcentaje máximo de cada suministrador (restricción 7);
+ 138   
+ 139   
+ 140  positive variables
+ 141      barriles_ref; #variable auxiliar para recoger la suma de todos los barriles enviados a refinerías
+ 142   
+ 143  binary variables
+ 144      delta1(k)      #Abrir la refinería k y mantenerla operativa
+ 145      delta2(k,i)    #Refineria k sirve al mercado i
+ 146      delta3(k,l,i)  #Refineria k sirve al mercado i el producto l
+ 147      phi            #1 si y solo si Portugal vende 3 productos diferentes en Portugal (penalización)
+ 148      sigma(j,k)     #Refinería k recibe del suministrador j
+ 149      omega(j)       #Si el suministrador se utiliza o no (1 en caso afirmativo)
+ 150  ;
+ 151   
+ 152  Scalars     #Parámetros para las variables binarias y las restricciones lógicas
+ 153      M_1 /500000/                    #Máximo número de barriles que se pueden comprar
+ 154      M_2 /217500000/                 #Máximo número de barriles después de ser multiplicado por el rendimiento
+ 155      M_3 /500000/                    #Cuántos barriles se compra a un suministrador
+ 156      M_4 /2000000/                   #Total de barriles que se compran
+ 157      M_5 /30000000/                  #Es la mayor demanda
+ 158      #Las M's son auxiliares para restringir algunas de las variables de decisión, dependiendo de las binarias
+ 159      epsilon /0.0001/
+ 160      #Parámetro epsilon muy pequeño, para definir algunos mínimos
+ 161      penalizacionPortugal /100000/   #Lo que penaliza vender tres productos en Portugal
+ 162      total_ref       /2/
+ 163      max_mercados    /3/
+ 164      min_mercados    /2/
+ 165      max_sumin         /3/
+ 166      min_sumin         /2/
+ 167  ;
+ 168   
+ 169   
+ 170  equations
+ 171      refinerias_operativas
+ 172      funcionamiento(j,k)
+ 173      max_mercados_atendidos(k)
+ 174      min_mercados_atendidos(k)
+ 175      mercados_atendidos1(k,i)
+ 176      mercados_atendidos2(k,i)
+ 177      max_suministradores(k)
+ 178      min_suministradores(k)
+ 179   
+ 180      max_suministrador_ref(j,k)
+ 181      relacion_producto_refineria(k,l,i)
+ 182      limite_producto_mercado1(k,l,i)
+ 183      limite_producto_mercado2(k,l,i)
+ 184      penalizacion_eq
+ 185      limite_compra_parte2_1(j)
+ 186      limite_compra_parte2_2(j)
+ 187      min_compra_suministrador(j)
+ 188      max_compra_suministrador(j)
+ 189      definir_suma
+ 190      obj2;
+ 191   
+ 192  #Función objetivo nuevas (que representa la restricción 4 del enunciado -- costes fijos de funcionamiento)
+ 193   
+ 194  obj2.. beneficio =e=
+ 195      sum((l,i), ingresos(l,i)*sum(k,z(k,l,i)))                                    #Ingresos netos
+ 196    - sum(j, x(j)*(precio(j)))                                            #Costes de compra
+ 197    - sum((j,k), transporte(j,k)*y(j,k))                                  #Costes de transporte
+ 198    - sum((l,k), manipulacion(l,k)*sum(j, rendimiento(j,l)*y(j,k)))       #Costes de manipulacion
+ 199    - sum((k), coste_fijo(k)*delta1(k))                                   #Costes fijos de funcionamiento
+ 200    - phi*penalizacionPortugal                                            #Penalizacion que puede recibir en Portugal
+ 201    ;
+ 202   
+ 203  #Restricciones
+ 204   
+ 205  #Restricción 1
+ 206  refinerias_operativas..
+ 207      sum(k, delta1(k)) =e= 2;
+ 208   
+ 209  funcionamiento(j,k)..
+ 210      y(j,k) =l= M_1*delta1(k);
+ 211   
+ 212  #Restricción 2
+ 213  max_mercados_atendidos(k)..       #Mercados i atendidos por la refineria k son menores o iguales que 3
+ 214      sum(i, delta2(k,i)) =l= max_mercados*delta1(k);
+ 215   
+ 216  min_mercados_atendidos(k)..      #Mercados i atendidos por la refinería k son mayores o iguales que 2
+ 217      sum(i, delta2(k,i)) =g= min_mercados*delta1(k);
+ 218   
+ 219  mercados_atendidos1(k,i)..
+ 220      epsilon*delta2(k,i) =l= sum(l, z(k,l,i));
+ 221   
+ 222  mercados_atendidos2(k,i)..
+ 223      sum(l, z(k,l,i)) =l= delta2(k,i)*M_2;
+ 224   
+ 225  #Restricción 3
+ 226  max_suministradores(k)..         #Suministradores j comprados por la refineria k son menores o iguales que 3
+ 227      sum(j, sigma(j,k)) =l= max_sumin*delta1(k);
+ 228   
+ 229  min_suministradores(k)..         #Suministradores j comprados por la refineria k son mayores o iguales que 2
+ 230      sum(j, sigma(j,k)) =g= min_sumin*delta1(k);
+ 231   
+ 232  max_suministrador_ref(j,k)..
+ 233      y(j,k) =l= sigma(j,k)*M_3;
+ 234   
+ 235  #Restricción 5
+ 236  relacion_producto_refineria(k,l,i)..   #Es la implicación: "mandar producto l desde k hasta i" -> "mandar algún producto desde k hasta i"
+ 237      delta3(k,l,i) =l= delta2(k,i);
+ 238  limite_producto_mercado1(k,l,i)..      #Litros mandados a un país por una refinería depende de delta3
+ 239      z(k,l,i) =l= M_5*delta3(k,l,i);
+ 240  limite_producto_mercado2(k,l,i)..      #Litros mandados a un país por una refinería depende de delta3
+ 241      z(k,l,i) =g= max_sumin*delta3(k,l,i);
+ 242   
+ 243  penalizacion_eq..
+ 244      sum(l, delta3("R1",l,"Portugal")) =l= 2 + phi;
+ 245   
+ 246  #Restricción 6
+ 247  limite_compra_parte2_1(j)..
+ 248      x(j) =g= m1*omega(j) ;     #Barriles vendidos debe ser mayor que m1 = 100000 (se utiliza nuestra variable de decisión)
+ 249   
+ 250  limite_compra_parte2_2(j)..
+ 251      x(j) =l= m2*omega(j) ;     #Barriles vendidos debe ser menor que m2 = 500000 (se utiliza nuestra variable de decisión)
+ 252   
+ 253  #Restricción 7
+ 254  definir_suma..                 #Variable que recoge el sumatorio (si no, nos salía un error al meter directamente en las restricciones siguientes)
+ 255      barriles_ref =e= sum((j,k), y(j,k));
+ 256   
+ 257   
+ 258  min_compra_suministrador(j)..  #Controla que a cada suministrador escogido se le sirva un mínimo de un 20%
+ 259      x(j) =g= min_porcentaje * barriles_ref - ((1-omega(j)) * (M_4 * min_porcentaje));
+ 260   
+ 261  max_compra_suministrador(j)..  #Controla que a cada suministrador escogido se le sirva un máximo de un 60%
+ 262      x(j) =l= barriles_ref * max_porcentaje;
+ 263   
+ 264  model modelo_parte2 /limite_compra_parte2_1,
+ 265      limite_compra_parte2_2,
+ 266      demanda_max,
+ 267      flujo_barriles,
+ 268      flujo_productos,
+ 269      refinerias_operativas,
+ 270      funcionamiento,
+ 271      min_mercados_atendidos,
+ 272      max_mercados_atendidos,
+ 273      mercados_atendidos1,
+ 274      mercados_atendidos2,
+ 275      max_suministradores,
+ 276      min_suministradores,
+ 277      max_suministrador_ref,
+ 278      relacion_producto_refineria,
+ 279      limite_producto_mercado1,
+ 280      limite_producto_mercado2,
+ 281      penalizacion_eq,
+ 282      definir_suma,
+ 283      min_compra_suministrador,
+ 284      max_compra_suministrador,
+ 285      obj2/ ;
+ 286   
+ 287  solve modelo_parte2 using mip maximizing beneficio ;
+ 288  display x.l, y.l, z.l, delta1.l, delta2.l, delta3.l, sigma.l, omega.l, phi.l, beneficio.l ;
+ 289   
+ 290   
+ 291  * La restriccion 1 no aporta nada al principio
+ 292  * La restricción 2 aporta bastante. Cantidad de barriles: igual. Total vendido en cada país: igual. Cambia que reparte la cantidad de B comprada en las dos R1, R2, y A y D a R2 (son los menos rentables en R2).
+ 293  *Es más importante la restricción del máximo quee la otra, ya que ya no puede usar tanto la refinería 1. Si quito la 1, le compra solo un barril (0.17, en verdad) a la refinería 2. ~6097000
+ 294  * La restricción 3 no cambia nada. Ya se cumplía
+ 295  * La restricción 4, lo mantiene igual, pero gana casi 2 millones menos
+ 296  * La restricción 5, también, porque no cambia nada
+ 297  * La restricción 6, cambia MUCHO. Ganamos 5624738.046. Compra lo mismo de B, pero a A 210317.406. Manda todo de B a R1, salvo 1 barril (así cumple el mín de sum por ref). También un poco de A en R1, posiblemente
+ 298  *lo mínimo para poder seguir vendiendo parecido. Baja un poco el queroseno que vende. Baja el gasoil vendido a Francia (4861109.222), y la gasolina en Portugal.
+ 299  * La restricción 7: estrategia parecida, pero le compra menos a B y más a A. Baja un poco en ganancias. Vuelve a vender el máximo queroseno, y el gasoil en Frnacia. Sigue baja la gasolina en Portugal
+
+
+COMPILATION TIME     =        0.000 SECONDS      3 MB  49.3.0 7de46a92 WEX-WEI
+GAMS 49.3.0  7de46a92 Mar 18, 2025          WEX-WEI x86 64bit/MS Windows - 05/21/25 18:20:41 Page 2
+G e n e r a l   A l g e b r a i c   M o d e l i n g   S y s t e m
+Equation Listing    SOLVE modelo1 Using MIP From line 120
+
+
+---- limite_compra_1  =G=  
+
+limite_compra_1(A)..  x(A) =G= 100000 ; (LHS = 0, INFES = 100000 ****)
+     
+limite_compra_1(B)..  x(B) =G= 100000 ; (LHS = 0, INFES = 100000 ****)
+     
+limite_compra_1(C)..  x(C) =G= 100000 ; (LHS = 0, INFES = 100000 ****)
+     
+REMAINING ENTRY SKIPPED
+
+
+---- limite_compra_2  =L=  
+
+limite_compra_2(A)..  x(A) =L= 500000 ; (LHS = 0)
+     
+limite_compra_2(B)..  x(B) =L= 500000 ; (LHS = 0)
+     
+limite_compra_2(C)..  x(C) =L= 500000 ; (LHS = 0)
+     
+REMAINING ENTRY SKIPPED
+
+
+---- demanda_max  =L=  
+
+demanda_max(gasolina,Espana)..  z(R1,gasolina,Espana) + z(R2,gasolina,Espana) + z(R3,gasolina,Espana) =L= 20000000 ; (LHS = 0)
+     
+demanda_max(gasolina,Portugal)..  z(R1,gasolina,Portugal) + z(R2,gasolina,Portugal) + z(R3,gasolina,Portugal) =L= 10000000 ; (LHS = 0)
+     
+demanda_max(gasolina,Francia)..  z(R1,gasolina,Francia) + z(R2,gasolina,Francia) + z(R3,gasolina,Francia) =L= 10000000 ; (LHS = 0)
+     
+REMAINING 9 ENTRIES SKIPPED
+
+
+---- flujo_barriles  =L=  
+
+flujo_barriles(A)..  - x(A) + y(A,R1) + y(A,R2) + y(A,R3) =L= 0 ; (LHS = 0)
+     
+flujo_barriles(B)..  - x(B) + y(B,R1) + y(B,R2) + y(B,R3) =L= 0 ; (LHS = 0)
+     
+flujo_barriles(C)..  - x(C) + y(C,R1) + y(C,R2) + y(C,R3) =L= 0 ; (LHS = 0)
+     
+REMAINING ENTRY SKIPPED
+
+
+---- flujo_productos  =L=  
+
+flujo_productos(R1,gasolina)..  - 72*y(A,R1) - 80*y(B,R1) - 69*y(C,R1) - 80*y(D,R1) + z(R1,gasolina,Espana) + z(R1,gasolina,Portugal) + z(R1,gasolina,Francia) + z(R1,gasolina,NorteAfrica) =L= 0 ; (LHS = 0)
+     
+flujo_productos(R1,gasoil)..  - 35*y(A,R1) - 37*y(B,R1) - 50*y(C,R1) - 20*y(D,R1) + z(R1,gasoil,Espana) + z(R1,gasoil,Portugal) + z(R1,gasoil,Francia) + z(R1,gasoil,NorteAfrica) =L= 0 ; (LHS = 0)
+     
+flujo_productos(R1,queroseno)..  - 10*y(A,R1) - 12*y(B,R1) - 8*y(C,R1) - 15*y(D,R1) + z(R1,queroseno,Espana) + z(R1,queroseno,Portugal) + z(R1,queroseno,Francia) + z(R1,queroseno,NorteAfrica) =L= 0 ; (LHS = 0)
+     
+REMAINING 6 ENTRIES SKIPPED
+
+
+---- obj  =E=  
+
+obj..  47*x(A) + 49*x(B) + 53*x(C) + 51*x(D) + 2.537*y(A,R1) + 3.592*y(A,R2) + 4.516*y(A,R3) + 2.755*y(B,R1) + 3.97*y(B,R2) + 4.966*y(B,R3) + 2.479*y(C,R1) + 4.623*y(C,R2) + 5.725*y(C,R3) + 2.53*y(D,R1) + 2.915*y(D,R2) + 3.495*y(D,R3) - 0.5*z(R1,gasolina,Espana) - 0.45*z(R1,gasolina,Portugal) - 0.6*z(R1,gasolina,Francia) - 0.55*z(R1,gasolina,NorteAfrica) - 0.45*z(R1,gasoil,Espana) - 0.55*z(R1,gasoil,Portugal) - 0.45*z(R1,gasoil,Francia) - 0.35*z(R1,gasoil,NorteAfrica) - 0.15*z(R1,queroseno,Espana) - 0.1*z(R1,queroseno,Portugal) - 0.15*z(R1,queroseno,Francia) - 0.12*z(R1,queroseno,NorteAfrica) - 0.5*z(R2,gasolina,Espana) - 0.45*z(R2,gasolina,Portugal) - 0.6*z(R2,gasolina,Francia) - 0.55*z(R2,gasolina,NorteAfrica) - 0.45*z(R2,gasoil,Espana) - 0.55*z(R2,gasoil,Portugal) - 0.45*z(R2,gasoil,Francia) - 0.35*z(R2,gasoil,NorteAfrica) - 0.15*z(R2,queroseno,Espana) - 0.1*z(R2,queroseno,Portugal) - 0.15*z(R2,queroseno,Francia) - 0.12*z(R2,queroseno,NorteAfrica) - 0.5*z(R3,gasolina,Espana) - 0.45*z(R3,gasolina,Portugal) - 0.6*z(R3,gasolina,Francia) - 0.55*z(R3,gasolina,NorteAfrica) - 0.45*z(R3,gasoil,Espana) - 0.55*z(R3,gasoil,Portugal) - 0.45*z(R3,gasoil,Francia) - 0.35*z(R3,gasoil,NorteAfrica) - 0.15*z(R3,queroseno,Espana) - 0.1*z(R3,queroseno,Portugal) - 0.15*z(R3,queroseno,Francia) - 0.12*z(R3,queroseno,NorteAfrica) + beneficio =E= 0 ; (LHS = 0)
+     
+GAMS 49.3.0  7de46a92 Mar 18, 2025          WEX-WEI x86 64bit/MS Windows - 05/21/25 18:20:41 Page 3
+G e n e r a l   A l g e b r a i c   M o d e l i n g   S y s t e m
+Column Listing      SOLVE modelo1 Using MIP From line 120
+
+
+---- x  
+
+x(A)
+                (.LO, .L, .UP, .M = 0, 0, +INF, 0)
+        1       limite_compra_1(A)
+        1       limite_compra_2(A)
+       -1       flujo_barriles(A)
+       47       obj
+
+x(B)
+                (.LO, .L, .UP, .M = 0, 0, +INF, 0)
+        1       limite_compra_1(B)
+        1       limite_compra_2(B)
+       -1       flujo_barriles(B)
+       49       obj
+
+x(C)
+                (.LO, .L, .UP, .M = 0, 0, +INF, 0)
+        1       limite_compra_1(C)
+        1       limite_compra_2(C)
+       -1       flujo_barriles(C)
+       53       obj
+
+REMAINING ENTRY SKIPPED
+
+---- y  
+
+y(A,R1)
+                (.LO, .L, .UP, .M = 0, 0, +INF, 0)
+        1       flujo_barriles(A)
+      -72       flujo_productos(R1,gasolina)
+      -35       flujo_productos(R1,gasoil)
+      -10       flujo_productos(R1,queroseno)
+        2.537   obj
+
+y(A,R2)
+                (.LO, .L, .UP, .M = 0, 0, +INF, 0)
+        1       flujo_barriles(A)
+      -72       flujo_productos(R2,gasolina)
+      -35       flujo_productos(R2,gasoil)
+      -10       flujo_productos(R2,queroseno)
+        3.592   obj
+
+y(A,R3)
+                (.LO, .L, .UP, .M = 0, 0, +INF, 0)
+        1       flujo_barriles(A)
+      -72       flujo_productos(R3,gasolina)
+      -35       flujo_productos(R3,gasoil)
+      -10       flujo_productos(R3,queroseno)
+        4.516   obj
+
+REMAINING 9 ENTRIES SKIPPED
+
+---- z  
+
+z(R1,gasolina,Espana)
+                (.LO, .L, .UP, .M = 0, 0, +INF, 0)
+        1       demanda_max(gasolina,Espana)
+        1       flujo_productos(R1,gasolina)
+       -0.5     obj
+
+z(R1,gasolina,Portugal)
+                (.LO, .L, .UP, .M = 0, 0, +INF, 0)
+        1       demanda_max(gasolina,Portugal)
+        1       flujo_productos(R1,gasolina)
+       -0.45    obj
+
+z(R1,gasolina,Francia)
+                (.LO, .L, .UP, .M = 0, 0, +INF, 0)
+        1       demanda_max(gasolina,Francia)
+        1       flujo_productos(R1,gasolina)
+       -0.6     obj
+
+REMAINING 33 ENTRIES SKIPPED
+
+---- beneficio  
+
+beneficio
+                (.LO, .L, .UP, .M = -INF, 0, +INF, 0)
+        1       obj
+
+GAMS 49.3.0  7de46a92 Mar 18, 2025          WEX-WEI x86 64bit/MS Windows - 05/21/25 18:20:41 Page 4
+G e n e r a l   A l g e b r a i c   M o d e l i n g   S y s t e m
+Range Statistics    SOLVE modelo1 Using MIP From line 120
+
+
+RANGE STATISTICS (ABSOLUTE NON-ZERO FINITE VALUES)
+
+RHS       [min, max] : [ 1.000E+05, 2.500E+07] - Zero values observed as well
+Bound     [min, max] : [        NA,        NA] - Zero values observed as well
+Matrix    [min, max] : [ 1.000E-01, 8.000E+01]
+
+GAMS 49.3.0  7de46a92 Mar 18, 2025          WEX-WEI x86 64bit/MS Windows - 05/21/25 18:20:41 Page 5
+G e n e r a l   A l g e b r a i c   M o d e l i n g   S y s t e m
+Model Statistics    SOLVE modelo1 Using MIP From line 120
+
+
+MODEL STATISTICS
+
+BLOCKS OF EQUATIONS           6     SINGLE EQUATIONS           34
+BLOCKS OF VARIABLES           4     SINGLE VARIABLES           53
+NON ZERO ELEMENTS           185
+
+
+GENERATION TIME      =        0.015 SECONDS      4 MB  49.3.0 7de46a92 WEX-WEI
+GAMS 49.3.0  7de46a92 Mar 18, 2025          WEX-WEI x86 64bit/MS Windows - 05/21/25 18:20:41 Page 6
+G e n e r a l   A l g e b r a i c   M o d e l i n g   S y s t e m
+Solution Report     SOLVE modelo1 Using MIP From line 120
+
+
+               S O L V E      S U M M A R Y
+
+     MODEL   modelo1             OBJECTIVE  beneficio
+     TYPE    MIP                 DIRECTION  MAXIMIZE
+     SOLVER  CPLEX               FROM LINE  120
+
+**** SOLVER STATUS     1 Normal Completion
+**** MODEL STATUS      1 Optimal
+**** OBJECTIVE VALUE          6257900.0000
+
+ RESOURCE USAGE, LIMIT          0.000 10000000000.000
+ ITERATION COUNT, LIMIT        34    2147483647
+*** This solver runs with a demo license. No commercial use.
+--- GMO setup time: 0.00s
+--- GMO memory 0.51 Mb (peak 0.51 Mb)
+--- Dictionary memory 0.00 Mb
+--- Cplex 22.1.2.0 link memory 0.00 Mb (peak 0.01 Mb)
+--- Starting Cplex
+
+
+--- LP status (1): optimal.
+--- Cplex Time: 0.00sec (det. 0.13 ticks)
+
+
+Optimal solution found
+Objective:      6257900.000000
+
+
+---- EQU limite_compra_1  
+
+         LOWER          LEVEL          UPPER         MARGINAL
+
+A    100000.0000    100000.0000        +INF           -2.4363      
+B    100000.0000    500000.0000        +INF             .          
+C    100000.0000    100000.0000        +INF           -4.3709      
+D    100000.0000    100000.0000        +INF           -7.7368      
+
+---- EQU limite_compra_2  
+
+         LOWER          LEVEL          UPPER         MARGINAL
+
+A        -INF       100000.0000    500000.0000          .          
+B        -INF       500000.0000    500000.0000          .          
+C        -INF       100000.0000    500000.0000          .          
+D        -INF       100000.0000    500000.0000          .          
+
+---- EQU demanda_max  
+
+                             LOWER          LEVEL          UPPER         MARGINAL
+
+gasolina .Espana             -INF      2.0000000E+7   2.0000000E+7         0.0500      
+gasolina .Portugal           -INF      7100000.0000   1.0000000E+7          .          
+gasolina .Francia            -INF      1.0000000E+7   1.0000000E+7         0.1500      
+gasolina .NorteAfrica        -INF      2.5000000E+7   2.5000000E+7         0.1000      
+gasoil   .Espana             -INF      1.5000000E+7   1.5000000E+7         0.0728      
+gasoil   .Portugal           -INF      6000000.0000   6000000.0000         0.1728      
+gasoil   .Francia            -INF      8000000.0000   8000000.0000         0.0728      
+gasoil   .NorteAfrica        -INF             .       1.0000000E+7          .          
+queroseno.Espana             -INF      5300000.0000   1.0000000E+7          .          
+queroseno.Portugal           -INF             .       3000000.0000          .          
+queroseno.Francia            -INF      4000000.0000   4000000.0000         EPS         
+queroseno.NorteAfrica        -INF             .       1.2000000E+7          .          
+
+---- EQU flujo_barriles  
+
+         LOWER          LEVEL          UPPER         MARGINAL
+
+A        -INF             .              .            44.5637      
+B        -INF             .              .            49.0000      
+C        -INF             .              .            48.6291      
+D        -INF             .              .            43.2632      
+
+---- EQU flujo_productos  
+
+                    LOWER          LEVEL          UPPER         MARGINAL
+
+R1.gasolina         -INF             .              .             0.4500      
+R1.gasoil           -INF             .              .             0.3772      
+R1.queroseno        -INF             .              .             0.1500      
+R2.gasolina         -INF             .              .             0.4500      
+R2.gasoil           -INF             .              .             0.3772      
+R2.queroseno        -INF             .              .             0.1500      
+R3.gasolina         -INF             .              .             0.4500      
+R3.gasoil           -INF             .              .             0.3772      
+R3.queroseno        -INF             .              .             0.1500      
+
+                           LOWER          LEVEL          UPPER         MARGINAL
+
+---- EQU obj                 .              .              .             1.0000      
+
+---- VAR x  
+
+         LOWER          LEVEL          UPPER         MARGINAL
+
+A          .        100000.0000        +INF             .          
+B          .        500000.0000        +INF             .          
+C          .        100000.0000        +INF             .          
+D          .        100000.0000        +INF             .          
+
+---- VAR y  
+
+            LOWER          LEVEL          UPPER         MARGINAL
+
+A.R1          .        100000.0000        +INF             .          
+A.R2          .              .            +INF           -1.0550      
+A.R3          .              .            +INF           -1.9790      
+B.R1          .        500000.0000        +INF             .          
+B.R2          .              .            +INF           -1.2150      
+B.R3          .              .            +INF           -2.2110      
+C.R1          .        100000.0000        +INF             .          
+C.R2          .              .            +INF           -2.1440      
+C.R3          .              .            +INF           -3.2460      
+D.R1          .        100000.0000        +INF             .          
+D.R2          .              .            +INF           -0.3850      
+D.R3          .              .            +INF           -0.9650      
+
+---- VAR z  
+
+                                LOWER          LEVEL          UPPER         MARGINAL
+
+R1.gasolina .Espana               .       2.0000000E+7        +INF             .          
+R1.gasolina .Portugal             .       7100000.0000        +INF             .          
+R1.gasolina .Francia              .       1.0000000E+7        +INF             .          
+R1.gasolina .NorteAfrica          .       2.5000000E+7        +INF             .          
+R1.gasoil   .Espana               .       1.5000000E+7        +INF             .          
+R1.gasoil   .Portugal             .       6000000.0000        +INF             .          
+R1.gasoil   .Francia              .       8000000.0000        +INF             .          
+R1.gasoil   .NorteAfrica          .              .            +INF           -0.0272      
+R1.queroseno.Espana               .       5300000.0000        +INF             .          
+R1.queroseno.Portugal             .              .            +INF           -0.0500      
+R1.queroseno.Francia              .       4000000.0000        +INF             .          
+R1.queroseno.NorteAfrica          .              .            +INF           -0.0300      
+R2.gasolina .Espana               .              .            +INF             .          
+R2.gasolina .Portugal             .              .            +INF            EPS         
+R2.gasolina .Francia              .              .            +INF            EPS         
+R2.gasolina .NorteAfrica          .              .            +INF            EPS         
+R2.gasoil   .Espana               .              .            +INF             .          
+R2.gasoil   .Portugal             .              .            +INF            EPS         
+R2.gasoil   .Francia              .              .            +INF            EPS         
+R2.gasoil   .NorteAfrica          .              .            +INF           -0.0272      
+R2.queroseno.Espana               .              .            +INF             .          
+R2.queroseno.Portugal             .              .            +INF           -0.0500      
+R2.queroseno.Francia              .              .            +INF            EPS         
+R2.queroseno.NorteAfrica          .              .            +INF           -0.0300      
+R3.gasolina .Espana               .              .            +INF             .          
+R3.gasolina .Portugal             .              .            +INF            EPS         
+R3.gasolina .Francia              .              .            +INF            EPS         
+R3.gasolina .NorteAfrica          .              .            +INF            EPS         
+R3.gasoil   .Espana               .              .            +INF             .          
+R3.gasoil   .Portugal             .              .            +INF            EPS         
+R3.gasoil   .Francia              .              .            +INF            EPS         
+R3.gasoil   .NorteAfrica          .              .            +INF           -0.0272      
+R3.queroseno.Espana               .              .            +INF             .          
+R3.queroseno.Portugal             .              .            +INF           -0.0500      
+R3.queroseno.Francia              .              .            +INF            EPS         
+R3.queroseno.NorteAfrica          .              .            +INF           -0.0300      
+
+                           LOWER          LEVEL          UPPER         MARGINAL
+
+---- VAR beneficio         -INF      6257900.0000        +INF             .          
+
+
+**** REPORT SUMMARY :        0     NONOPT
+                             0 INFEASIBLE
+                             0  UNBOUNDED
+GAMS 49.3.0  7de46a92 Mar 18, 2025          WEX-WEI x86 64bit/MS Windows - 05/21/25 18:20:41 Page 7
+G e n e r a l   A l g e b r a i c   M o d e l i n g   S y s t e m
+E x e c u t i o n
+
+
+----    126 VARIABLE x.L  
+
+A 100000.000,    B 500000.000,    C 100000.000,    D 100000.000
+
+
+----    126 VARIABLE y.L  
+
+           R1
+
+A  100000.000
+B  500000.000
+C  100000.000
+D  100000.000
+
+
+----    126 VARIABLE z.L  
+
+                  Espana    Portugal     Francia  NorteAfri~
+
+R1.gasolina  2.000000E+7 7100000.000 1.000000E+7 2.500000E+7
+R1.gasoil    1.500000E+7 6000000.000 8000000.000
+R1.queroseno 5300000.000             4000000.000
+
+
+----    126 VARIABLE beneficio.L           =  6257900.000  
+
+----    126 PARAMETER totalProducido  
+
+gasolina  6.210000E+7,    gasoil    2.900000E+7,    queroseno 9300000.000
+
+GAMS 49.3.0  7de46a92 Mar 18, 2025          WEX-WEI x86 64bit/MS Windows - 05/21/25 18:20:41 Page 8
+G e n e r a l   A l g e b r a i c   M o d e l i n g   S y s t e m
+Equation Listing    SOLVE modelo2 Using MIP From line 129
+
+
+---- limite_compra_1  =G=  
+
+limite_compra_1(A)..  x(A) =G= 100000 ; (LHS = 100000)
+     
+limite_compra_1(B)..  x(B) =G= 100000 ; (LHS = 500000)
+     
+limite_compra_1(C)..  x(C) =G= 100000 ; (LHS = 100000)
+     
+REMAINING ENTRY SKIPPED
+
+
+---- limite_compra_2  =L=  
+
+limite_compra_2(A)..  x(A) =L= 500000 ; (LHS = 100000)
+     
+limite_compra_2(B)..  x(B) =L= 500000 ; (LHS = 500000)
+     
+limite_compra_2(C)..  x(C) =L= 500000 ; (LHS = 100000)
+     
+REMAINING ENTRY SKIPPED
+
+
+---- demanda_max  =L=  
+
+demanda_max(gasolina,Espana)..  z(R1,gasolina,Espana) + z(R2,gasolina,Espana) + z(R3,gasolina,Espana) =L= 20000000 ; (LHS = 20000000)
+     
+demanda_max(gasolina,Portugal)..  z(R1,gasolina,Portugal) + z(R2,gasolina,Portugal) + z(R3,gasolina,Portugal) =L= 10000000 ; (LHS = 7099999.99999999)
+     
+demanda_max(gasolina,Francia)..  z(R1,gasolina,Francia) + z(R2,gasolina,Francia) + z(R3,gasolina,Francia) =L= 10000000 ; (LHS = 10000000)
+     
+REMAINING 9 ENTRIES SKIPPED
+
+
+---- flujo_barriles  =L=  
+
+flujo_barriles(A)..  - x(A) + y(A,R1) + y(A,R2) + y(A,R3) =L= 0 ; (LHS = 0)
+     
+flujo_barriles(B)..  - x(B) + y(B,R1) + y(B,R2) + y(B,R3) =L= 0 ; (LHS = 0)
+     
+flujo_barriles(C)..  - x(C) + y(C,R1) + y(C,R2) + y(C,R3) =L= 0 ; (LHS = 0)
+     
+REMAINING ENTRY SKIPPED
+
+
+---- flujo_productos  =L=  
+
+flujo_productos(R1,gasolina)..  - 72*y(A,R1) - 80*y(B,R1) - 69*y(C,R1) - 80*y(D,R1) + z(R1,gasolina,Espana) + z(R1,gasolina,Portugal) + z(R1,gasolina,Francia) + z(R1,gasolina,NorteAfrica) =L= 0 ; (LHS = 0)
+     
+flujo_productos(R1,gasoil)..  - 35*y(A,R1) - 37*y(B,R1) - 50*y(C,R1) - 20*y(D,R1) + z(R1,gasoil,Espana) + z(R1,gasoil,Portugal) + z(R1,gasoil,Francia) + z(R1,gasoil,NorteAfrica) =L= 0 ; (LHS = 3.72529029846191E-9, INFES = 3.72529029846191E-9 ****)
+     
+flujo_productos(R1,queroseno)..  - 10*y(A,R1) - 12*y(B,R1) - 8*y(C,R1) - 15*y(D,R1) + z(R1,queroseno,Espana) + z(R1,queroseno,Portugal) + z(R1,queroseno,Francia) + z(R1,queroseno,NorteAfrica) =L= 0 ; (LHS = 0)
+     
+REMAINING 6 ENTRIES SKIPPED
+
+
+---- ra  =E=  
+
+ra..  z(R1,queroseno,Francia) =E= 0 ; (LHS = 4000000, INFES = 4000000 ****)
+     
+
+---- obj  =E=  
+
+obj..  47*x(A) + 49*x(B) + 53*x(C) + 51*x(D) + 2.537*y(A,R1) + 3.592*y(A,R2) + 4.516*y(A,R3) + 2.755*y(B,R1) + 3.97*y(B,R2) + 4.966*y(B,R3) + 2.479*y(C,R1) + 4.623*y(C,R2) + 5.725*y(C,R3) + 2.53*y(D,R1) + 2.915*y(D,R2) + 3.495*y(D,R3) - 0.5*z(R1,gasolina,Espana) - 0.45*z(R1,gasolina,Portugal) - 0.6*z(R1,gasolina,Francia) - 0.55*z(R1,gasolina,NorteAfrica) - 0.45*z(R1,gasoil,Espana) - 0.55*z(R1,gasoil,Portugal) - 0.45*z(R1,gasoil,Francia) - 0.35*z(R1,gasoil,NorteAfrica) - 0.15*z(R1,queroseno,Espana) - 0.1*z(R1,queroseno,Portugal) - 0.15*z(R1,queroseno,Francia) - 0.12*z(R1,queroseno,NorteAfrica) - 0.5*z(R2,gasolina,Espana) - 0.45*z(R2,gasolina,Portugal) - 0.6*z(R2,gasolina,Francia) - 0.55*z(R2,gasolina,NorteAfrica) - 0.45*z(R2,gasoil,Espana) - 0.55*z(R2,gasoil,Portugal) - 0.45*z(R2,gasoil,Francia) - 0.35*z(R2,gasoil,NorteAfrica) - 0.15*z(R2,queroseno,Espana) - 0.1*z(R2,queroseno,Portugal) - 0.15*z(R2,queroseno,Francia) - 0.12*z(R2,queroseno,NorteAfrica) - 0.5*z(R3,gasolina,Espana) - 0.45*z(R3,gasolina,Portugal) - 0.6*z(R3,gasolina,Francia) - 0.55*z(R3,gasolina,NorteAfrica) - 0.45*z(R3,gasoil,Espana) - 0.55*z(R3,gasoil,Portugal) - 0.45*z(R3,gasoil,Francia) - 0.35*z(R3,gasoil,NorteAfrica) - 0.15*z(R3,queroseno,Espana) - 0.1*z(R3,queroseno,Portugal) - 0.15*z(R3,queroseno,Francia) - 0.12*z(R3,queroseno,NorteAfrica) + beneficio =E= 0 ; (LHS = 1.86264514923096E-9, INFES = 1.86264514923096E-9 ****)
+     
+GAMS 49.3.0  7de46a92 Mar 18, 2025          WEX-WEI x86 64bit/MS Windows - 05/21/25 18:20:41 Page 9
+G e n e r a l   A l g e b r a i c   M o d e l i n g   S y s t e m
+Column Listing      SOLVE modelo2 Using MIP From line 129
+
+
+---- x  
+
+x(A)
+                (.LO, .L, .UP, .M = 0, 100000, +INF, 0)
+        1       limite_compra_1(A)
+        1       limite_compra_2(A)
+       -1       flujo_barriles(A)
+       47       obj
+
+x(B)
+                (.LO, .L, .UP, .M = 0, 500000, +INF, 0)
+        1       limite_compra_1(B)
+        1       limite_compra_2(B)
+       -1       flujo_barriles(B)
+       49       obj
+
+x(C)
+                (.LO, .L, .UP, .M = 0, 100000, +INF, 0)
+        1       limite_compra_1(C)
+        1       limite_compra_2(C)
+       -1       flujo_barriles(C)
+       53       obj
+
+REMAINING ENTRY SKIPPED
+
+---- y  
+
+y(A,R1)
+                (.LO, .L, .UP, .M = 0, 100000, +INF, 0)
+        1       flujo_barriles(A)
+      -72       flujo_productos(R1,gasolina)
+      -35       flujo_productos(R1,gasoil)
+      -10       flujo_productos(R1,queroseno)
+        2.537   obj
+
+y(A,R2)
+                (.LO, .L, .UP, .M = 0, 0, +INF, -1.055)
+        1       flujo_barriles(A)
+      -72       flujo_productos(R2,gasolina)
+      -35       flujo_productos(R2,gasoil)
+      -10       flujo_productos(R2,queroseno)
+        3.592   obj
+
+y(A,R3)
+                (.LO, .L, .UP, .M = 0, 0, +INF, -1.979)
+        1       flujo_barriles(A)
+      -72       flujo_productos(R3,gasolina)
+      -35       flujo_productos(R3,gasoil)
+      -10       flujo_productos(R3,queroseno)
+        4.516   obj
+
+REMAINING 9 ENTRIES SKIPPED
+
+---- z  
+
+z(R1,gasolina,Espana)
+                (.LO, .L, .UP, .M = 0, 20000000, +INF, 0)
+        1       demanda_max(gasolina,Espana)
+        1       flujo_productos(R1,gasolina)
+       -0.5     obj
+
+z(R1,gasolina,Portugal)
+                (.LO, .L, .UP, .M = 0, 7099999.99999999, +INF, 0)
+        1       demanda_max(gasolina,Portugal)
+        1       flujo_productos(R1,gasolina)
+       -0.45    obj
+
+z(R1,gasolina,Francia)
+                (.LO, .L, .UP, .M = 0, 10000000, +INF, 0)
+        1       demanda_max(gasolina,Francia)
+        1       flujo_productos(R1,gasolina)
+       -0.6     obj
+
+REMAINING 33 ENTRIES SKIPPED
+
+---- beneficio  
+
+beneficio
+                (.LO, .L, .UP, .M = -INF, 6257900, +INF, 0)
+        1       obj
+
+GAMS 49.3.0  7de46a92 Mar 18, 2025          WEX-WEI x86 64bit/MS Windows - 05/21/25 18:20:41 Page 10
+G e n e r a l   A l g e b r a i c   M o d e l i n g   S y s t e m
+Range Statistics    SOLVE modelo2 Using MIP From line 129
+
+
+RANGE STATISTICS (ABSOLUTE NON-ZERO FINITE VALUES)
+
+RHS       [min, max] : [ 1.000E+05, 2.500E+07] - Zero values observed as well
+Bound     [min, max] : [        NA,        NA] - Zero values observed as well
+Matrix    [min, max] : [ 1.000E-01, 8.000E+01]
+
+GAMS 49.3.0  7de46a92 Mar 18, 2025          WEX-WEI x86 64bit/MS Windows - 05/21/25 18:20:41 Page 11
+G e n e r a l   A l g e b r a i c   M o d e l i n g   S y s t e m
+Model Statistics    SOLVE modelo2 Using MIP From line 129
+
+
+MODEL STATISTICS
+
+BLOCKS OF EQUATIONS           7     SINGLE EQUATIONS           35
+BLOCKS OF VARIABLES           4     SINGLE VARIABLES           53
+NON ZERO ELEMENTS           186
+
+
+GENERATION TIME      =        0.015 SECONDS      4 MB  49.3.0 7de46a92 WEX-WEI
+GAMS 49.3.0  7de46a92 Mar 18, 2025          WEX-WEI x86 64bit/MS Windows - 05/21/25 18:20:41 Page 12
+G e n e r a l   A l g e b r a i c   M o d e l i n g   S y s t e m
+Solution Report     SOLVE modelo2 Using MIP From line 129
+
+
+               S O L V E      S U M M A R Y
+
+     MODEL   modelo2             OBJECTIVE  beneficio
+     TYPE    MIP                 DIRECTION  MAXIMIZE
+     SOLVER  CPLEX               FROM LINE  129
+
+**** SOLVER STATUS     1 Normal Completion
+**** MODEL STATUS      1 Optimal
+**** OBJECTIVE VALUE          6257900.0000
+
+ RESOURCE USAGE, LIMIT          0.016 10000000000.000
+ ITERATION COUNT, LIMIT        33    2147483647
+*** This solver runs with a demo license. No commercial use.
+--- GMO setup time: 0.00s
+--- GMO memory 0.51 Mb (peak 0.51 Mb)
+--- Dictionary memory 0.00 Mb
+--- Cplex 22.1.2.0 link memory 0.00 Mb (peak 0.01 Mb)
+--- Starting Cplex
+
+
+--- LP status (1): optimal.
+--- Cplex Time: 0.02sec (det. 0.19 ticks)
+
+
+Optimal solution found
+Objective:      6257900.000000
+
+
+---- EQU limite_compra_1  
+
+         LOWER          LEVEL          UPPER         MARGINAL
+
+A    100000.0000    100000.0000        +INF           -2.4363      
+B    100000.0000    500000.0000        +INF             .          
+C    100000.0000    100000.0000        +INF           -4.3709      
+D    100000.0000    100000.0000        +INF           -7.7368      
+
+---- EQU limite_compra_2  
+
+         LOWER          LEVEL          UPPER         MARGINAL
+
+A        -INF       100000.0000    500000.0000          .          
+B        -INF       500000.0000    500000.0000          .          
+C        -INF       100000.0000    500000.0000          .          
+D        -INF       100000.0000    500000.0000          .          
+
+---- EQU demanda_max  
+
+                             LOWER          LEVEL          UPPER         MARGINAL
+
+gasolina .Espana             -INF      2.0000000E+7   2.0000000E+7         0.0500      
+gasolina .Portugal           -INF      7100000.0000   1.0000000E+7          .          
+gasolina .Francia            -INF      1.0000000E+7   1.0000000E+7         0.1500      
+gasolina .NorteAfrica        -INF      2.5000000E+7   2.5000000E+7         0.1000      
+gasoil   .Espana             -INF      1.5000000E+7   1.5000000E+7         0.0728      
+gasoil   .Portugal           -INF      6000000.0000   6000000.0000         0.1728      
+gasoil   .Francia            -INF      8000000.0000   8000000.0000         0.0728      
+gasoil   .NorteAfrica        -INF             .       1.0000000E+7          .          
+queroseno.Espana             -INF      9300000.0000   1.0000000E+7          .          
+queroseno.Portugal           -INF             .       3000000.0000          .          
+queroseno.Francia            -INF             .       4000000.0000          .          
+queroseno.NorteAfrica        -INF             .       1.2000000E+7          .          
+
+---- EQU flujo_barriles  
+
+         LOWER          LEVEL          UPPER         MARGINAL
+
+A        -INF             .              .            44.5637      
+B        -INF             .              .            49.0000      
+C        -INF             .              .            48.6291      
+D        -INF             .              .            43.2632      
+
+---- EQU flujo_productos  
+
+                    LOWER          LEVEL          UPPER         MARGINAL
+
+R1.gasolina         -INF             .              .             0.4500      
+R1.gasoil           -INF             .              .             0.3772      
+R1.queroseno        -INF             .              .             0.1500      
+R2.gasolina         -INF             .              .             0.4500      
+R2.gasoil           -INF             .              .             0.3772      
+R2.queroseno        -INF             .              .             0.1500      
+R3.gasolina         -INF             .              .             0.4500      
+R3.gasoil           -INF             .              .             0.3772      
+R3.queroseno        -INF             .              .             0.1500      
+
+                           LOWER          LEVEL          UPPER         MARGINAL
+
+---- EQU ra                  .              .              .              .          
+---- EQU obj                 .              .              .             1.0000      
+
+---- VAR x  
+
+         LOWER          LEVEL          UPPER         MARGINAL
+
+A          .        100000.0000        +INF             .          
+B          .        500000.0000        +INF             .          
+C          .        100000.0000        +INF             .          
+D          .        100000.0000        +INF             .          
+
+---- VAR y  
+
+            LOWER          LEVEL          UPPER         MARGINAL
+
+A.R1          .        100000.0000        +INF             .          
+A.R2          .              .            +INF           -1.0550      
+A.R3          .              .            +INF           -1.9790      
+B.R1          .        500000.0000        +INF             .          
+B.R2          .              .            +INF           -1.2150      
+B.R3          .              .            +INF           -2.2110      
+C.R1          .        100000.0000        +INF             .          
+C.R2          .              .            +INF           -2.1440      
+C.R3          .              .            +INF           -3.2460      
+D.R1          .        100000.0000        +INF             .          
+D.R2          .              .            +INF           -0.3850      
+D.R3          .              .            +INF           -0.9650      
+
+---- VAR z  
+
+                                LOWER          LEVEL          UPPER         MARGINAL
+
+R1.gasolina .Espana               .       2.0000000E+7        +INF             .          
+R1.gasolina .Portugal             .       7100000.0000        +INF             .          
+R1.gasolina .Francia              .       1.0000000E+7        +INF             .          
+R1.gasolina .NorteAfrica          .       2.5000000E+7        +INF             .          
+R1.gasoil   .Espana               .       1.5000000E+7        +INF             .          
+R1.gasoil   .Portugal             .       6000000.0000        +INF             .          
+R1.gasoil   .Francia              .       8000000.0000        +INF             .          
+R1.gasoil   .NorteAfrica          .              .            +INF           -0.0272      
+R1.queroseno.Espana               .       9300000.0000        +INF             .          
+R1.queroseno.Portugal             .              .            +INF           -0.0500      
+R1.queroseno.Francia              .              .            +INF            EPS         
+R1.queroseno.NorteAfrica          .              .            +INF           -0.0300      
+R2.gasolina .Espana               .              .            +INF             .          
+R2.gasolina .Portugal             .              .            +INF            EPS         
+R2.gasolina .Francia              .              .            +INF            EPS         
+R2.gasolina .NorteAfrica          .              .            +INF            EPS         
+R2.gasoil   .Espana               .              .            +INF             .          
+R2.gasoil   .Portugal             .              .            +INF            EPS         
+R2.gasoil   .Francia              .              .            +INF            EPS         
+R2.gasoil   .NorteAfrica          .              .            +INF           -0.0272      
+R2.queroseno.Espana               .              .            +INF            EPS         
+R2.queroseno.Portugal             .              .            +INF           -0.0500      
+R2.queroseno.Francia              .              .            +INF             .          
+R2.queroseno.NorteAfrica          .              .            +INF           -0.0300      
+R3.gasolina .Espana               .              .            +INF             .          
+R3.gasolina .Portugal             .              .            +INF            EPS         
+R3.gasolina .Francia              .              .            +INF            EPS         
+R3.gasolina .NorteAfrica          .              .            +INF            EPS         
+R3.gasoil   .Espana               .              .            +INF             .          
+R3.gasoil   .Portugal             .              .            +INF            EPS         
+R3.gasoil   .Francia              .              .            +INF            EPS         
+R3.gasoil   .NorteAfrica          .              .            +INF           -0.0272      
+R3.queroseno.Espana               .              .            +INF            EPS         
+R3.queroseno.Portugal             .              .            +INF           -0.0500      
+R3.queroseno.Francia              .              .            +INF             .          
+R3.queroseno.NorteAfrica          .              .            +INF           -0.0300      
+
+                           LOWER          LEVEL          UPPER         MARGINAL
+
+---- VAR beneficio         -INF      6257900.0000        +INF             .          
+
+
+**** REPORT SUMMARY :        0     NONOPT
+                             0 INFEASIBLE
+                             0  UNBOUNDED
+GAMS 49.3.0  7de46a92 Mar 18, 2025          WEX-WEI x86 64bit/MS Windows - 05/21/25 18:20:41 Page 13
+G e n e r a l   A l g e b r a i c   M o d e l i n g   S y s t e m
+E x e c u t i o n
+
+
+----    130 VARIABLE x.L  
+
+A 100000.000,    B 500000.000,    C 100000.000,    D 100000.000
+
+
+----    130 VARIABLE y.L  
+
+           R1
+
+A  100000.000
+B  500000.000
+C  100000.000
+D  100000.000
+
+
+----    130 VARIABLE z.L  
+
+                  Espana    Portugal     Francia  NorteAfri~
+
+R1.gasolina  2.000000E+7 7100000.000 1.000000E+7 2.500000E+7
+R1.gasoil    1.500000E+7 6000000.000 8000000.000
+R1.queroseno 9300000.000
+
+
+----    130 VARIABLE beneficio.L           =  6257900.000  
+GAMS 49.3.0  7de46a92 Mar 18, 2025          WEX-WEI x86 64bit/MS Windows - 05/21/25 18:20:41 Page 14
+G e n e r a l   A l g e b r a i c   M o d e l i n g   S y s t e m
+Equation Listing    SOLVE modelo_parte2 Using MIP From line 287
+
+
+---- limite_compra_parte2_1  =G=  
+
+limite_compra_parte2_1(A)..  x(A) - 100000*omega(A) =G= 0 ; (LHS = 100000)
+     
+limite_compra_parte2_1(B)..  x(B) - 100000*omega(B) =G= 0 ; (LHS = 500000)
+     
+limite_compra_parte2_1(C)..  x(C) - 100000*omega(C) =G= 0 ; (LHS = 100000)
+     
+REMAINING ENTRY SKIPPED
+
+
+---- limite_compra_parte2_2  =L=  
+
+limite_compra_parte2_2(A)..  x(A) - 500000*omega(A) =L= 0 ; (LHS = 100000, INFES = 100000 ****)
+     
+limite_compra_parte2_2(B)..  x(B) - 500000*omega(B) =L= 0 ; (LHS = 500000, INFES = 500000 ****)
+     
+limite_compra_parte2_2(C)..  x(C) - 500000*omega(C) =L= 0 ; (LHS = 100000, INFES = 100000 ****)
+     
+REMAINING ENTRY SKIPPED
+
+
+---- demanda_max  =L=  
+
+demanda_max(gasolina,Espana)..  z(R1,gasolina,Espana) + z(R2,gasolina,Espana) + z(R3,gasolina,Espana) =L= 20000000 ; (LHS = 20000000)
+     
+demanda_max(gasolina,Portugal)..  z(R1,gasolina,Portugal) + z(R2,gasolina,Portugal) + z(R3,gasolina,Portugal) =L= 10000000 ; (LHS = 7099999.99999999)
+     
+demanda_max(gasolina,Francia)..  z(R1,gasolina,Francia) + z(R2,gasolina,Francia) + z(R3,gasolina,Francia) =L= 10000000 ; (LHS = 10000000)
+     
+REMAINING 9 ENTRIES SKIPPED
+
+
+---- flujo_barriles  =L=  
+
+flujo_barriles(A)..  - x(A) + y(A,R1) + y(A,R2) + y(A,R3) =L= 0 ; (LHS = 0)
+     
+flujo_barriles(B)..  - x(B) + y(B,R1) + y(B,R2) + y(B,R3) =L= 0 ; (LHS = 0)
+     
+flujo_barriles(C)..  - x(C) + y(C,R1) + y(C,R2) + y(C,R3) =L= 0 ; (LHS = 0)
+     
+REMAINING ENTRY SKIPPED
+
+
+---- flujo_productos  =L=  
+
+flujo_productos(R1,gasolina)..  - 72*y(A,R1) - 80*y(B,R1) - 69*y(C,R1) - 80*y(D,R1) + z(R1,gasolina,Espana) + z(R1,gasolina,Portugal) + z(R1,gasolina,Francia) + z(R1,gasolina,NorteAfrica) =L= 0 ; (LHS = 0)
+     
+flujo_productos(R1,gasoil)..  - 35*y(A,R1) - 37*y(B,R1) - 50*y(C,R1) - 20*y(D,R1) + z(R1,gasoil,Espana) + z(R1,gasoil,Portugal) + z(R1,gasoil,Francia) + z(R1,gasoil,NorteAfrica) =L= 0 ; (LHS = 3.72529029846191E-9, INFES = 3.72529029846191E-9 ****)
+     
+flujo_productos(R1,queroseno)..  - 10*y(A,R1) - 12*y(B,R1) - 8*y(C,R1) - 15*y(D,R1) + z(R1,queroseno,Espana) + z(R1,queroseno,Portugal) + z(R1,queroseno,Francia) + z(R1,queroseno,NorteAfrica) =L= 0 ; (LHS = 0)
+     
+REMAINING 6 ENTRIES SKIPPED
+
+
+---- refinerias_operativas  =E=  
+
+refinerias_operativas..  delta1(R1) + delta1(R2) + delta1(R3) =E= 2 ; (LHS = 0, INFES = 2 ****)
+     
+
+---- funcionamiento  =L=  
+
+funcionamiento(A,R1)..  y(A,R1) - 500000*delta1(R1) =L= 0 ; (LHS = 100000, INFES = 100000 ****)
+     
+funcionamiento(A,R2)..  y(A,R2) - 500000*delta1(R2) =L= 0 ; (LHS = 0)
+     
+funcionamiento(A,R3)..  y(A,R3) - 500000*delta1(R3) =L= 0 ; (LHS = 0)
+     
+REMAINING 9 ENTRIES SKIPPED
+
+
+---- min_mercados_atendidos  =G=  
+
+min_mercados_atendidos(R1)..  - 2*delta1(R1) + delta2(R1,Espana) + delta2(R1,Portugal) + delta2(R1,Francia) + delta2(R1,NorteAfrica) =G= 0 ; (LHS = 0)
+     
+min_mercados_atendidos(R2)..  - 2*delta1(R2) + delta2(R2,Espana) + delta2(R2,Portugal) + delta2(R2,Francia) + delta2(R2,NorteAfrica) =G= 0 ; (LHS = 0)
+     
+min_mercados_atendidos(R3)..  - 2*delta1(R3) + delta2(R3,Espana) + delta2(R3,Portugal) + delta2(R3,Francia) + delta2(R3,NorteAfrica) =G= 0 ; (LHS = 0)
+     
+
+---- max_mercados_atendidos  =L=  
+
+max_mercados_atendidos(R1)..  - 3*delta1(R1) + delta2(R1,Espana) + delta2(R1,Portugal) + delta2(R1,Francia) + delta2(R1,NorteAfrica) =L= 0 ; (LHS = 0)
+     
+max_mercados_atendidos(R2)..  - 3*delta1(R2) + delta2(R2,Espana) + delta2(R2,Portugal) + delta2(R2,Francia) + delta2(R2,NorteAfrica) =L= 0 ; (LHS = 0)
+     
+max_mercados_atendidos(R3)..  - 3*delta1(R3) + delta2(R3,Espana) + delta2(R3,Portugal) + delta2(R3,Francia) + delta2(R3,NorteAfrica) =L= 0 ; (LHS = 0)
+     
+
+---- mercados_atendidos1  =L=  
+
+mercados_atendidos1(R1,Espana)..  - z(R1,gasolina,Espana) - z(R1,gasoil,Espana) - z(R1,queroseno,Espana) + 0.0001*delta2(R1,Espana) =L= 0 ; (LHS = -44300000)
+     
+mercados_atendidos1(R1,Portugal)..  - z(R1,gasolina,Portugal) - z(R1,gasoil,Portugal) - z(R1,queroseno,Portugal) + 0.0001*delta2(R1,Portugal) =L= 0 ; (LHS = -13100000)
+     
+mercados_atendidos1(R1,Francia)..  - z(R1,gasolina,Francia) - z(R1,gasoil,Francia) - z(R1,queroseno,Francia) + 0.0001*delta2(R1,Francia) =L= 0 ; (LHS = -18000000)
+     
+REMAINING 9 ENTRIES SKIPPED
+
+
+---- mercados_atendidos2  =L=  
+
+mercados_atendidos2(R1,Espana)..  z(R1,gasolina,Espana) + z(R1,gasoil,Espana) + z(R1,queroseno,Espana) - 217500000*delta2(R1,Espana) =L= 0 ; (LHS = 44300000, INFES = 44300000 ****)
+     
+mercados_atendidos2(R1,Portugal)..  z(R1,gasolina,Portugal) + z(R1,gasoil,Portugal) + z(R1,queroseno,Portugal) - 217500000*delta2(R1,Portugal) =L= 0 ; (LHS = 13100000, INFES = 13100000 ****)
+     
+mercados_atendidos2(R1,Francia)..  z(R1,gasolina,Francia) + z(R1,gasoil,Francia) + z(R1,queroseno,Francia) - 217500000*delta2(R1,Francia) =L= 0 ; (LHS = 18000000, INFES = 18000000 ****)
+     
+REMAINING 9 ENTRIES SKIPPED
+
+
+---- max_suministradores  =L=  
+
+max_suministradores(R1)..  - 3*delta1(R1) + sigma(A,R1) + sigma(B,R1) + sigma(C,R1) + sigma(D,R1) =L= 0 ; (LHS = 0)
+     
+max_suministradores(R2)..  - 3*delta1(R2) + sigma(A,R2) + sigma(B,R2) + sigma(C,R2) + sigma(D,R2) =L= 0 ; (LHS = 0)
+     
+max_suministradores(R3)..  - 3*delta1(R3) + sigma(A,R3) + sigma(B,R3) + sigma(C,R3) + sigma(D,R3) =L= 0 ; (LHS = 0)
+     
+
+---- min_suministradores  =G=  
+
+min_suministradores(R1)..  - 2*delta1(R1) + sigma(A,R1) + sigma(B,R1) + sigma(C,R1) + sigma(D,R1) =G= 0 ; (LHS = 0)
+     
+min_suministradores(R2)..  - 2*delta1(R2) + sigma(A,R2) + sigma(B,R2) + sigma(C,R2) + sigma(D,R2) =G= 0 ; (LHS = 0)
+     
+min_suministradores(R3)..  - 2*delta1(R3) + sigma(A,R3) + sigma(B,R3) + sigma(C,R3) + sigma(D,R3) =G= 0 ; (LHS = 0)
+     
+
+---- max_suministrador_ref  =L=  
+
+max_suministrador_ref(A,R1)..  y(A,R1) - 500000*sigma(A,R1) =L= 0 ; (LHS = 100000, INFES = 100000 ****)
+     
+max_suministrador_ref(A,R2)..  y(A,R2) - 500000*sigma(A,R2) =L= 0 ; (LHS = 0)
+     
+max_suministrador_ref(A,R3)..  y(A,R3) - 500000*sigma(A,R3) =L= 0 ; (LHS = 0)
+     
+REMAINING 9 ENTRIES SKIPPED
+
+
+---- relacion_producto_refineria  =L=  
+
+relacion_producto_refineria(R1,gasolina,Espana)..  - delta2(R1,Espana) + delta3(R1,gasolina,Espana) =L= 0 ; (LHS = 0)
+     
+relacion_producto_refineria(R1,gasolina,Portugal)..  - delta2(R1,Portugal) + delta3(R1,gasolina,Portugal) =L= 0 ; (LHS = 0)
+     
+relacion_producto_refineria(R1,gasolina,Francia)..  - delta2(R1,Francia) + delta3(R1,gasolina,Francia) =L= 0 ; (LHS = 0)
+     
+REMAINING 33 ENTRIES SKIPPED
+
+
+---- limite_producto_mercado1  =L=  
+
+limite_producto_mercado1(R1,gasolina,Espana)..  z(R1,gasolina,Espana) - 30000000*delta3(R1,gasolina,Espana) =L= 0 ; (LHS = 20000000, INFES = 20000000 ****)
+     
+limite_producto_mercado1(R1,gasolina,Portugal)..  z(R1,gasolina,Portugal) - 30000000*delta3(R1,gasolina,Portugal) =L= 0 ; (LHS = 7099999.99999999, INFES = 7099999.99999999 ****)
+     
+limite_producto_mercado1(R1,gasolina,Francia)..  z(R1,gasolina,Francia) - 30000000*delta3(R1,gasolina,Francia) =L= 0 ; (LHS = 10000000, INFES = 10000000 ****)
+     
+REMAINING 33 ENTRIES SKIPPED
+
+
+---- limite_producto_mercado2  =G=  
+
+limite_producto_mercado2(R1,gasolina,Espana)..  z(R1,gasolina,Espana) - 3*delta3(R1,gasolina,Espana) =G= 0 ; (LHS = 20000000)
+     
+limite_producto_mercado2(R1,gasolina,Portugal)..  z(R1,gasolina,Portugal) - 3*delta3(R1,gasolina,Portugal) =G= 0 ; (LHS = 7099999.99999999)
+     
+limite_producto_mercado2(R1,gasolina,Francia)..  z(R1,gasolina,Francia) - 3*delta3(R1,gasolina,Francia) =G= 0 ; (LHS = 10000000)
+     
+REMAINING 33 ENTRIES SKIPPED
+
+
+---- penalizacion_eq  =L=  
+
+penalizacion_eq..  delta3(R1,gasolina,Portugal) + delta3(R1,gasoil,Portugal) + delta3(R1,queroseno,Portugal) - phi =L= 2 ; (LHS = 0)
+     
+
+---- definir_suma  =E=  
+
+definir_suma..  - y(A,R1) - y(A,R2) - y(A,R3) - y(B,R1) - y(B,R2) - y(B,R3) - y(C,R1) - y(C,R2) - y(C,R3) - y(D,R1) - y(D,R2) - y(D,R3) + barriles_ref =E= 0 ; (LHS = -800000, INFES = 800000 ****)
+     
+
+---- min_compra_suministrador  =G=  
+
+min_compra_suministrador(A)..  x(A) - 0.2*barriles_ref - 400000*omega(A) =G= -400000 ; (LHS = 100000)
+     
+min_compra_suministrador(B)..  x(B) - 0.2*barriles_ref - 400000*omega(B) =G= -400000 ; (LHS = 500000)
+     
+min_compra_suministrador(C)..  x(C) - 0.2*barriles_ref - 400000*omega(C) =G= -400000 ; (LHS = 100000)
+     
+REMAINING ENTRY SKIPPED
+
+
+---- max_compra_suministrador  =L=  
+
+max_compra_suministrador(A)..  x(A) - 0.6*barriles_ref =L= 0 ; (LHS = 100000, INFES = 100000 ****)
+     
+max_compra_suministrador(B)..  x(B) - 0.6*barriles_ref =L= 0 ; (LHS = 500000, INFES = 500000 ****)
+     
+max_compra_suministrador(C)..  x(C) - 0.6*barriles_ref =L= 0 ; (LHS = 100000, INFES = 100000 ****)
+     
+REMAINING ENTRY SKIPPED
+
+
+---- obj2  =E=  
+
+obj2..  47*x(A) + 49*x(B) + 53*x(C) + 51*x(D) + 2.537*y(A,R1) + 3.592*y(A,R2) + 4.516*y(A,R3) + 2.755*y(B,R1) + 3.97*y(B,R2) + 4.966*y(B,R3) + 2.479*y(C,R1) + 4.623*y(C,R2) + 5.725*y(C,R3) + 2.53*y(D,R1) + 2.915*y(D,R2) + 3.495*y(D,R3) - 0.5*z(R1,gasolina,Espana) - 0.45*z(R1,gasolina,Portugal) - 0.6*z(R1,gasolina,Francia) - 0.55*z(R1,gasolina,NorteAfrica) - 0.45*z(R1,gasoil,Espana) - 0.55*z(R1,gasoil,Portugal) - 0.45*z(R1,gasoil,Francia) - 0.35*z(R1,gasoil,NorteAfrica) - 0.15*z(R1,queroseno,Espana) - 0.1*z(R1,queroseno,Portugal) - 0.15*z(R1,queroseno,Francia) - 0.12*z(R1,queroseno,NorteAfrica) - 0.5*z(R2,gasolina,Espana) - 0.45*z(R2,gasolina,Portugal) - 0.6*z(R2,gasolina,Francia) - 0.55*z(R2,gasolina,NorteAfrica) - 0.45*z(R2,gasoil,Espana) - 0.55*z(R2,gasoil,Portugal) - 0.45*z(R2,gasoil,Francia) - 0.35*z(R2,gasoil,NorteAfrica) - 0.15*z(R2,queroseno,Espana) - 0.1*z(R2,queroseno,Portugal) - 0.15*z(R2,queroseno,Francia) - 0.12*z(R2,queroseno,NorteAfrica) - 0.5*z(R3,gasolina,Espana) - 0.45*z(R3,gasolina,Portugal) - 0.6*z(R3,gasolina,Francia) - 0.55*z(R3,gasolina,NorteAfrica) - 0.45*z(R3,gasoil,Espana) - 0.55*z(R3,gasoil,Portugal) - 0.45*z(R3,gasoil,Francia) - 0.35*z(R3,gasoil,NorteAfrica) - 0.15*z(R3,queroseno,Espana) - 0.1*z(R3,queroseno,Portugal) - 0.15*z(R3,queroseno,Francia) - 0.12*z(R3,queroseno,NorteAfrica) + beneficio + 500000*delta1(R1) + 700000*delta1(R2) + 750000*delta1(R3) + 100000*phi =E= 0 ; (LHS = 1.86264514923096E-9, INFES = 1.86264514923096E-9 ****)
+     
+GAMS 49.3.0  7de46a92 Mar 18, 2025          WEX-WEI x86 64bit/MS Windows - 05/21/25 18:20:41 Page 15
+G e n e r a l   A l g e b r a i c   M o d e l i n g   S y s t e m
+Column Listing      SOLVE modelo_parte2 Using MIP From line 287
+
+
+---- x  
+
+x(A)
+                (.LO, .L, .UP, .M = 0, 100000, +INF, 0)
+        1       limite_compra_parte2_1(A)
+        1       limite_compra_parte2_2(A)
+       -1       flujo_barriles(A)
+        1       min_compra_suministrador(A)
+        1       max_compra_suministrador(A)
+       47       obj2
+
+x(B)
+                (.LO, .L, .UP, .M = 0, 500000, +INF, 0)
+        1       limite_compra_parte2_1(B)
+        1       limite_compra_parte2_2(B)
+       -1       flujo_barriles(B)
+        1       min_compra_suministrador(B)
+        1       max_compra_suministrador(B)
+       49       obj2
+
+x(C)
+                (.LO, .L, .UP, .M = 0, 100000, +INF, 0)
+        1       limite_compra_parte2_1(C)
+        1       limite_compra_parte2_2(C)
+       -1       flujo_barriles(C)
+        1       min_compra_suministrador(C)
+        1       max_compra_suministrador(C)
+       53       obj2
+
+REMAINING ENTRY SKIPPED
+
+---- y  
+
+y(A,R1)
+                (.LO, .L, .UP, .M = 0, 100000, +INF, 0)
+        1       flujo_barriles(A)
+      -72       flujo_productos(R1,gasolina)
+      -35       flujo_productos(R1,gasoil)
+      -10       flujo_productos(R1,queroseno)
+        1       funcionamiento(A,R1)
+        1       max_suministrador_ref(A,R1)
+       -1       definir_suma
+        2.537   obj2
+
+y(A,R2)
+                (.LO, .L, .UP, .M = 0, 0, +INF, -1.055)
+        1       flujo_barriles(A)
+      -72       flujo_productos(R2,gasolina)
+      -35       flujo_productos(R2,gasoil)
+      -10       flujo_productos(R2,queroseno)
+        1       funcionamiento(A,R2)
+        1       max_suministrador_ref(A,R2)
+       -1       definir_suma
+        3.592   obj2
+
+y(A,R3)
+                (.LO, .L, .UP, .M = 0, 0, +INF, -1.979)
+        1       flujo_barriles(A)
+      -72       flujo_productos(R3,gasolina)
+      -35       flujo_productos(R3,gasoil)
+      -10       flujo_productos(R3,queroseno)
+        1       funcionamiento(A,R3)
+        1       max_suministrador_ref(A,R3)
+       -1       definir_suma
+        4.516   obj2
+
+REMAINING 9 ENTRIES SKIPPED
+
+---- z  
+
+z(R1,gasolina,Espana)
+                (.LO, .L, .UP, .M = 0, 20000000, +INF, 0)
+        1       demanda_max(gasolina,Espana)
+        1       flujo_productos(R1,gasolina)
+       -1       mercados_atendidos1(R1,Espana)
+        1       mercados_atendidos2(R1,Espana)
+        1       limite_producto_mercado1(R1,gasolina,Espana)
+        1       limite_producto_mercado2(R1,gasolina,Espana)
+       -0.5     obj2
+
+z(R1,gasolina,Portugal)
+                (.LO, .L, .UP, .M = 0, 7099999.99999999, +INF, 0)
+        1       demanda_max(gasolina,Portugal)
+        1       flujo_productos(R1,gasolina)
+       -1       mercados_atendidos1(R1,Portugal)
+        1       mercados_atendidos2(R1,Portugal)
+        1       limite_producto_mercado1(R1,gasolina,Portugal)
+        1       limite_producto_mercado2(R1,gasolina,Portugal)
+       -0.45    obj2
+
+z(R1,gasolina,Francia)
+                (.LO, .L, .UP, .M = 0, 10000000, +INF, 0)
+        1       demanda_max(gasolina,Francia)
+        1       flujo_productos(R1,gasolina)
+       -1       mercados_atendidos1(R1,Francia)
+        1       mercados_atendidos2(R1,Francia)
+        1       limite_producto_mercado1(R1,gasolina,Francia)
+        1       limite_producto_mercado2(R1,gasolina,Francia)
+       -0.6     obj2
+
+REMAINING 33 ENTRIES SKIPPED
+
+---- beneficio  
+
+beneficio
+                (.LO, .L, .UP, .M = -INF, 6257900, +INF, 0)
+        1       obj2
+
+
+---- barriles_ref  
+
+barriles_ref
+                (.LO, .L, .UP, .M = 0, 0, +INF, 0)
+        1       definir_suma
+       -0.2     min_compra_suministrador(A)
+       -0.2     min_compra_suministrador(B)
+       -0.2     min_compra_suministrador(C)
+       -0.2     min_compra_suministrador(D)
+       -0.6     max_compra_suministrador(A)
+       -0.6     max_compra_suministrador(B)
+       -0.6     max_compra_suministrador(C)
+       -0.6     max_compra_suministrador(D)
+
+
+---- delta1  
+
+delta1(R1)
+                (.LO, .L, .UP, .M = 0, 0, 1, 0)
+        1       refinerias_operativas
+  -500000       funcionamiento(A,R1)
+  -500000       funcionamiento(B,R1)
+  -500000       funcionamiento(C,R1)
+  -500000       funcionamiento(D,R1)
+       -2       min_mercados_atendidos(R1)
+       -3       max_mercados_atendidos(R1)
+       -3       max_suministradores(R1)
+       -2       min_suministradores(R1)
+   500000       obj2
+
+delta1(R2)
+                (.LO, .L, .UP, .M = 0, 0, 1, 0)
+        1       refinerias_operativas
+  -500000       funcionamiento(A,R2)
+  -500000       funcionamiento(B,R2)
+  -500000       funcionamiento(C,R2)
+  -500000       funcionamiento(D,R2)
+       -2       min_mercados_atendidos(R2)
+       -3       max_mercados_atendidos(R2)
+       -3       max_suministradores(R2)
+       -2       min_suministradores(R2)
+   700000       obj2
+
+delta1(R3)
+                (.LO, .L, .UP, .M = 0, 0, 1, 0)
+        1       refinerias_operativas
+  -500000       funcionamiento(A,R3)
+  -500000       funcionamiento(B,R3)
+  -500000       funcionamiento(C,R3)
+  -500000       funcionamiento(D,R3)
+       -2       min_mercados_atendidos(R3)
+       -3       max_mercados_atendidos(R3)
+       -3       max_suministradores(R3)
+       -2       min_suministradores(R3)
+   750000       obj2
+
+
+---- delta2  
+
+delta2(R1,Espana)
+                (.LO, .L, .UP, .M = 0, 0, 1, 0)
+        1       min_mercados_atendidos(R1)
+        1       max_mercados_atendidos(R1)
+        0.0001  mercados_atendidos1(R1,Espana)
+  -2.175000E+8  mercados_atendidos2(R1,Espana)
+       -1       relacion_producto_refineria(R1,gasolina,Espana)
+       -1       relacion_producto_refineria(R1,gasoil,Espana)
+       -1       relacion_producto_refineria(R1,queroseno,Espana)
+
+delta2(R1,Portugal)
+                (.LO, .L, .UP, .M = 0, 0, 1, 0)
+        1       min_mercados_atendidos(R1)
+        1       max_mercados_atendidos(R1)
+        0.0001  mercados_atendidos1(R1,Portugal)
+  -2.175000E+8  mercados_atendidos2(R1,Portugal)
+       -1       relacion_producto_refineria(R1,gasolina,Portugal)
+       -1       relacion_producto_refineria(R1,gasoil,Portugal)
+       -1       relacion_producto_refineria(R1,queroseno,Portugal)
+
+delta2(R1,Francia)
+                (.LO, .L, .UP, .M = 0, 0, 1, 0)
+        1       min_mercados_atendidos(R1)
+        1       max_mercados_atendidos(R1)
+        0.0001  mercados_atendidos1(R1,Francia)
+  -2.175000E+8  mercados_atendidos2(R1,Francia)
+       -1       relacion_producto_refineria(R1,gasolina,Francia)
+       -1       relacion_producto_refineria(R1,gasoil,Francia)
+       -1       relacion_producto_refineria(R1,queroseno,Francia)
+
+REMAINING 9 ENTRIES SKIPPED
+
+---- delta3  
+
+delta3(R1,gasolina,Espana)
+                (.LO, .L, .UP, .M = 0, 0, 1, 0)
+        1       relacion_producto_refineria(R1,gasolina,Espana)
+  -3.000000E+7  limite_producto_mercado1(R1,gasolina,Espana)
+       -3       limite_producto_mercado2(R1,gasolina,Espana)
+
+delta3(R1,gasolina,Portugal)
+                (.LO, .L, .UP, .M = 0, 0, 1, 0)
+        1       relacion_producto_refineria(R1,gasolina,Portugal)
+  -3.000000E+7  limite_producto_mercado1(R1,gasolina,Portugal)
+       -3       limite_producto_mercado2(R1,gasolina,Portugal)
+        1       penalizacion_eq
+
+delta3(R1,gasolina,Francia)
+                (.LO, .L, .UP, .M = 0, 0, 1, 0)
+        1       relacion_producto_refineria(R1,gasolina,Francia)
+  -3.000000E+7  limite_producto_mercado1(R1,gasolina,Francia)
+       -3       limite_producto_mercado2(R1,gasolina,Francia)
+
+REMAINING 33 ENTRIES SKIPPED
+
+---- phi  
+
+phi
+                (.LO, .L, .UP, .M = 0, 0, 1, 0)
+       -1       penalizacion_eq
+   100000       obj2
+
+
+---- sigma  
+
+sigma(A,R1)
+                (.LO, .L, .UP, .M = 0, 0, 1, 0)
+        1       max_suministradores(R1)
+        1       min_suministradores(R1)
+  -500000       max_suministrador_ref(A,R1)
+
+sigma(A,R2)
+                (.LO, .L, .UP, .M = 0, 0, 1, 0)
+        1       max_suministradores(R2)
+        1       min_suministradores(R2)
+  -500000       max_suministrador_ref(A,R2)
+
+sigma(A,R3)
+                (.LO, .L, .UP, .M = 0, 0, 1, 0)
+        1       max_suministradores(R3)
+        1       min_suministradores(R3)
+  -500000       max_suministrador_ref(A,R3)
+
+REMAINING 9 ENTRIES SKIPPED
+
+---- omega  
+
+omega(A)
+                (.LO, .L, .UP, .M = 0, 0, 1, 0)
+  -100000       limite_compra_parte2_1(A)
+  -500000       limite_compra_parte2_2(A)
+  -400000       min_compra_suministrador(A)
+
+omega(B)
+                (.LO, .L, .UP, .M = 0, 0, 1, 0)
+  -100000       limite_compra_parte2_1(B)
+  -500000       limite_compra_parte2_2(B)
+  -400000       min_compra_suministrador(B)
+
+omega(C)
+                (.LO, .L, .UP, .M = 0, 0, 1, 0)
+  -100000       limite_compra_parte2_1(C)
+  -500000       limite_compra_parte2_2(C)
+  -400000       min_compra_suministrador(C)
+
+REMAINING ENTRY SKIPPED
+GAMS 49.3.0  7de46a92 Mar 18, 2025          WEX-WEI x86 64bit/MS Windows - 05/21/25 18:20:41 Page 16
+G e n e r a l   A l g e b r a i c   M o d e l i n g   S y s t e m
+Range Statistics    SOLVE modelo_parte2 Using MIP From line 287
+
+
+RANGE STATISTICS (ABSOLUTE NON-ZERO FINITE VALUES)
+
+RHS       [min, max] : [ 2.000E+00, 2.500E+07] - Zero values observed as well
+Bound     [min, max] : [ 1.000E+00, 1.000E+00] - Zero values observed as well
+Matrix    [min, max] : [ 1.000E-04, 2.175E+08]
+
+GAMS 49.3.0  7de46a92 Mar 18, 2025          WEX-WEI x86 64bit/MS Windows - 05/21/25 18:20:41 Page 17
+G e n e r a l   A l g e b r a i c   M o d e l i n g   S y s t e m
+Model Statistics    SOLVE modelo_parte2 Using MIP From line 287
+
+
+MODEL STATISTICS
+
+BLOCKS OF EQUATIONS          22     SINGLE EQUATIONS          213
+BLOCKS OF VARIABLES          11     SINGLE VARIABLES          122
+NON ZERO ELEMENTS           657     DISCRETE VARIABLES         68
+
+
+GENERATION TIME      =        0.015 SECONDS      4 MB  49.3.0 7de46a92 WEX-WEI
+GAMS 49.3.0  7de46a92 Mar 18, 2025          WEX-WEI x86 64bit/MS Windows - 05/21/25 18:20:41 Page 18
+G e n e r a l   A l g e b r a i c   M o d e l i n g   S y s t e m
+Solution Report     SOLVE modelo_parte2 Using MIP From line 287
+
+
+               S O L V E      S U M M A R Y
+
+     MODEL   modelo_parte2       OBJECTIVE  beneficio
+     TYPE    MIP                 DIRECTION  MAXIMIZE
+     SOLVER  CPLEX               FROM LINE  287
+
+**** SOLVER STATUS     1 Normal Completion
+**** MODEL STATUS      1 Optimal
+**** OBJECTIVE VALUE          5550739.5422
+
+ RESOURCE USAGE, LIMIT          0.032 10000000000.000
+ ITERATION COUNT, LIMIT        90    2147483647
+*** This solver runs with a demo license. No commercial use.
+--- GMO setup time: 0.00s
+--- Space for names approximately 0.01 Mb
+--- Use option 'names no' to turn use of names off
+--- GMO memory 0.54 Mb (peak 0.54 Mb)
+--- Dictionary memory 0.00 Mb
+--- Cplex 22.1.2.0 link memory 0.00 Mb (peak 0.03 Mb)
+--- Starting Cplex
+
+
+--- MIP status (101): integer optimal solution.
+--- Cplex Time: 0.03sec (det. 4.54 ticks)
+
+--- Returning a primal only solution to GAMS (marginals all set to NA).
+--- Fixing integer variables and solving final LP...
+
+
+--- Fixed MIP status (1): optimal.
+--- Cplex Time: 0.00sec (det. 0.21 ticks)
+
+
+Proven optimal solution
+MIP Solution:      5550739.542226    (90 iterations, 0 nodes)
+Final Solve:       5550739.542226    (15 iterations)
+
+Best possible:     5550739.542226
+Absolute gap:            0.000000
+Relative gap:            0.000000
+
+
+---- EQU limite_compra_parte2_1  
+
+         LOWER          LEVEL          UPPER         MARGINAL
+
+A          .        220441.9890        +INF             .          
+B          .        380662.9834        +INF             .          
+C          .              .            +INF             .          
+D          .              .            +INF             .          
+
+---- EQU limite_compra_parte2_2  
+
+         LOWER          LEVEL          UPPER         MARGINAL
+
+A        -INF      -179558.0110          .              .          
+B        -INF       -19337.0166          .              .          
+C        -INF             .              .              .          
+D        -INF             .              .              .          
+
+---- EQU demanda_max  
+
+                             LOWER          LEVEL          UPPER         MARGINAL
+
+gasolina .Espana             -INF      2.0000000E+7   2.0000000E+7         0.0500      
+gasolina .Portugal           -INF      6524861.8785   1.0000000E+7          .          
+gasolina .Francia            -INF      1.0000000E+7   1.0000000E+7         0.1500      
+gasolina .NorteAfrica        -INF      2.5000000E+7   2.5000000E+7         0.1000      
+gasoil   .Espana             -INF      1.5000000E+7   1.5000000E+7         0.0459      
+gasoil   .Portugal           -INF      6000000.0000   6000000.0000         0.1158      
+gasoil   .Francia            -INF      8000000.0000   8000000.0000         0.0459      
+gasoil   .NorteAfrica        -INF             .       1.0000000E+7          .          
+queroseno.Espana             -INF      8972375.6906   1.0000000E+7          .          
+queroseno.Portugal           -INF             .       3000000.0000          .          
+queroseno.Francia            -INF             .       4000000.0000          .          
+queroseno.NorteAfrica        -INF             .       1.2000000E+7          .          
+
+---- EQU flujo_barriles  
+
+         LOWER          LEVEL          UPPER         MARGINAL
+
+A        -INF             .              .            47.0000      
+B        -INF             .              .            51.4902      
+C        -INF             .              .              .          
+D        -INF             .              .            45.5136      
+
+---- EQU flujo_productos  
+
+                    LOWER          LEVEL          UPPER         MARGINAL
+
+R1.gasolina         -INF             .              .             0.4500      
+R1.gasoil           -INF             .              .             0.4041      
+R1.queroseno        -INF             .              .             0.1500      
+R2.gasolina         -INF             .              .             0.4500      
+R2.gasoil           -INF             .              .             0.4342      
+R2.queroseno        -INF             .              .             0.1500      
+R3.gasolina         -INF             .              .              .          
+R3.gasoil           -INF             .              .              .          
+R3.queroseno        -INF             .              .              .          
+
+                           LOWER          LEVEL          UPPER         MARGINAL
+
+---- EQU refineria~         2.0000         2.0000         2.0000          .          
+
+---- EQU funcionamiento  
+
+            LOWER          LEVEL          UPPER         MARGINAL
+
+A.R1        -INF      -350986.5825          .              .          
+A.R2        -INF      -328571.4286          .              .          
+A.R3        -INF             .              .              .          
+B.R1        -INF       -19337.0166          .              .          
+B.R2        -INF      -500000.0000          .              .          
+B.R3        -INF             .              .              .          
+C.R1        -INF      -500000.0000          .              .          
+C.R2        -INF      -500000.0000          .              .          
+C.R3        -INF             .              .              .          
+D.R1        -INF      -500000.0000          .              .          
+D.R2        -INF      -500000.0000          .              .          
+D.R3        -INF             .              .              .          
+
+---- EQU min_mercados_atendidos  
+
+          LOWER          LEVEL          UPPER         MARGINAL
+
+R1          .             1.0000        +INF             .          
+R2          .             1.0000        +INF             .          
+R3          .              .            +INF             .          
+
+---- EQU max_mercados_atendidos  
+
+          LOWER          LEVEL          UPPER         MARGINAL
+
+R1        -INF             .              .              .          
+R2        -INF             .              .              .          
+R3        -INF             .              .              .          
+
+---- EQU mercados_atendidos1  
+
+                      LOWER          LEVEL          UPPER         MARGINAL
+
+R1.Espana             -INF      -4.225809E+7          .              .          
+R1.Portugal           -INF             .              .              .          
+R1.Francia            -INF      -1.800000E+7          .              .          
+R1.NorteAfrica        -INF      -1.918200E+7          .              .          
+R2.Espana             -INF      -1.714286E+6          .              .          
+R2.Portugal           -INF      -1.252486E+7          .              .          
+R2.Francia            -INF             .              .              .          
+R2.NorteAfrica        -INF      -5.817995E+6          .              .          
+R3.Espana             -INF             .              .              .          
+R3.Portugal           -INF             .              .              .          
+R3.Francia            -INF             .              .              .          
+R3.NorteAfrica        -INF             .              .              .          
+
+---- EQU mercados_atendidos2  
+
+                      LOWER          LEVEL          UPPER         MARGINAL
+
+R1.Espana             -INF      -1.752419E+8          .              .          
+R1.Portugal           -INF             .              .              .          
+R1.Francia            -INF      -1.995000E+8          .              .          
+R1.NorteAfrica        -INF      -1.983180E+8          .              .          
+R2.Espana             -INF      -2.157857E+8          .              .          
+R2.Portugal           -INF      -2.049751E+8          .              .          
+R2.Francia            -INF             .              .              .          
+R2.NorteAfrica        -INF      -2.116820E+8          .              .          
+R3.Espana             -INF             .              .              .          
+R3.Portugal           -INF             .              .              .          
+R3.Francia            -INF             .              .              .          
+R3.NorteAfrica        -INF             .              .              .          
+
+---- EQU max_suministradores  
+
+          LOWER          LEVEL          UPPER         MARGINAL
+
+R1        -INF           -1.0000          .              .          
+R2        -INF           -1.0000          .              .          
+R3        -INF             .              .              .          
+
+---- EQU min_suministradores  
+
+          LOWER          LEVEL          UPPER         MARGINAL
+
+R1          .              .            +INF             .          
+R2          .              .            +INF             .          
+R3          .              .            +INF             .          
+
+---- EQU max_suministrador_ref  
+
+            LOWER          LEVEL          UPPER         MARGINAL
+
+A.R1        -INF      -350986.5825          .              .          
+A.R2        -INF      -328571.4286          .              .          
+A.R3        -INF             .              .              .          
+B.R1        -INF       -19337.0166          .              .          
+B.R2        -INF             .              .              .          
+B.R3        -INF             .              .              .          
+C.R1        -INF             .              .            51.4692      
+C.R2        -INF             .              .            50.8324      
+C.R3        -INF             .              .              .          
+D.R1        -INF             .              .              .          
+D.R2        -INF      -500000.0000          .              .          
+D.R3        -INF             .              .              .          
+
+---- EQU relacion_producto_refineria  
+
+                                LOWER          LEVEL          UPPER         MARGINAL
+
+R1.gasolina .Espana             -INF             .              .              .          
+R1.gasolina .Portugal           -INF             .              .              .          
+R1.gasolina .Francia            -INF             .              .              .          
+R1.gasolina .NorteAfrica        -INF             .              .              .          
+R1.gasoil   .Espana             -INF             .              .              .          
+R1.gasoil   .Portugal           -INF             .              .              .          
+R1.gasoil   .Francia            -INF             .              .              .          
+R1.gasoil   .NorteAfrica        -INF           -1.0000          .              .          
+R1.queroseno.Espana             -INF             .              .              .          
+R1.queroseno.Portugal           -INF             .              .              .          
+R1.queroseno.Francia            -INF           -1.0000          .              .          
+R1.queroseno.NorteAfrica        -INF           -1.0000          .              .          
+R2.gasolina .Espana             -INF           -1.0000          .              .          
+R2.gasolina .Portugal           -INF             .              .              .          
+R2.gasolina .Francia            -INF             .              .              .          
+R2.gasolina .NorteAfrica        -INF             .              .              .          
+R2.gasoil   .Espana             -INF           -1.0000          .              .          
+R2.gasoil   .Portugal           -INF             .              .              .          
+R2.gasoil   .Francia            -INF             .              .              .          
+R2.gasoil   .NorteAfrica        -INF           -1.0000          .              .          
+R2.queroseno.Espana             -INF             .              .              .          
+R2.queroseno.Portugal           -INF           -1.0000          .              .          
+R2.queroseno.Francia            -INF             .              .              .          
+R2.queroseno.NorteAfrica        -INF           -1.0000          .              .          
+R3.gasolina .Espana             -INF             .              .              .          
+R3.gasolina .Portugal           -INF             .              .              .          
+R3.gasolina .Francia            -INF             .              .              .          
+R3.gasolina .NorteAfrica        -INF             .              .              .          
+R3.gasoil   .Espana             -INF             .              .              .          
+R3.gasoil   .Portugal           -INF             .              .              .          
+R3.gasoil   .Francia            -INF             .              .              .          
+R3.gasoil   .NorteAfrica        -INF             .              .              .          
+R3.queroseno.Espana             -INF             .              .              .          
+R3.queroseno.Portugal           -INF             .              .              .          
+R3.queroseno.Francia            -INF             .              .              .          
+R3.queroseno.NorteAfrica        -INF             .              .              .          
+
+---- EQU limite_producto_mercado1  
+
+                                LOWER          LEVEL          UPPER         MARGINAL
+
+R1.gasolina .Espana             -INF      -1.000000E+7          .              .          
+R1.gasolina .Portugal           -INF             .              .              .          
+R1.gasolina .Francia            -INF      -2.000000E+7          .              .          
+R1.gasolina .NorteAfrica        -INF      -1.081800E+7          .              .          
+R1.gasoil   .Espana             -INF      -1.500000E+7          .              .          
+R1.gasoil   .Portugal           -INF             .              .             0.0301      
+R1.gasoil   .Francia            -INF      -2.200000E+7          .              .          
+R1.gasoil   .NorteAfrica        -INF             .              .              .          
+R1.queroseno.Espana             -INF      -2.274191E+7          .              .          
+R1.queroseno.Portugal           -INF             .              .              .          
+R1.queroseno.Francia            -INF             .              .              .          
+R1.queroseno.NorteAfrica        -INF             .              .              .          
+R2.gasolina .Espana             -INF             .              .              .          
+R2.gasolina .Portugal           -INF      -2.347514E+7          .              .          
+R2.gasolina .Francia            -INF             .              .              .          
+R2.gasolina .NorteAfrica        -INF      -2.418200E+7          .              .          
+R2.gasoil   .Espana             -INF             .              .              .          
+R2.gasoil   .Portugal           -INF      -2.400000E+7          .              .          
+R2.gasoil   .Francia            -INF             .              .              .          
+R2.gasoil   .NorteAfrica        -INF             .              .              .          
+R2.queroseno.Espana             -INF      -2.828571E+7          .              .          
+R2.queroseno.Portugal           -INF             .              .              .          
+R2.queroseno.Francia            -INF             .              .              .          
+R2.queroseno.NorteAfrica        -INF             .              .              .          
+R3.gasolina .Espana             -INF             .              .             0.4500      
+R3.gasolina .Portugal           -INF             .              .             0.4500      
+R3.gasolina .Francia            -INF             .              .             0.4500      
+R3.gasolina .NorteAfrica        -INF             .              .             0.4500      
+R3.gasoil   .Espana             -INF             .              .             0.4041      
+R3.gasoil   .Portugal           -INF             .              .             0.4342      
+R3.gasoil   .Francia            -INF             .              .             0.4041      
+R3.gasoil   .NorteAfrica        -INF             .              .             0.3500      
+R3.queroseno.Espana             -INF             .              .             0.1500      
+R3.queroseno.Portugal           -INF             .              .             0.1000      
+R3.queroseno.Francia            -INF             .              .             0.1500      
+R3.queroseno.NorteAfrica        -INF             .              .             0.1200      
+
+---- EQU limite_producto_mercado2  
+
+                                LOWER          LEVEL          UPPER         MARGINAL
+
+R1.gasolina .Espana               .       1.9999997E+7        +INF             .          
+R1.gasolina .Portugal             .              .            +INF             .          
+R1.gasolina .Francia              .       9999997.0000        +INF             .          
+R1.gasolina .NorteAfrica          .       1.9182002E+7        +INF             .          
+R1.gasoil   .Espana               .       1.4999997E+7        +INF             .          
+R1.gasoil   .Portugal             .              .            +INF             .          
+R1.gasoil   .Francia              .       7999997.0000        +INF             .          
+R1.gasoil   .NorteAfrica          .              .            +INF             .          
+R1.queroseno.Espana               .       7258086.9763        +INF             .          
+R1.queroseno.Portugal             .              .            +INF             .          
+R1.queroseno.Francia              .              .            +INF             .          
+R1.queroseno.NorteAfrica          .              .            +INF             .          
+R2.gasolina .Espana               .              .            +INF             .          
+R2.gasolina .Portugal             .       6524858.8785        +INF             .          
+R2.gasolina .Francia              .              .            +INF             .          
+R2.gasolina .NorteAfrica          .       5817992.2644        +INF             .          
+R2.gasoil   .Espana               .              .            +INF             .          
+R2.gasoil   .Portugal             .       5999997.0000        +INF             .          
+R2.gasoil   .Francia              .              .            +INF             .          
+R2.gasoil   .NorteAfrica          .              .            +INF             .          
+R2.queroseno.Espana               .       1714282.7143        +INF             .          
+R2.queroseno.Portugal             .              .            +INF             .          
+R2.queroseno.Francia              .              .            +INF             .          
+R2.queroseno.NorteAfrica          .              .            +INF             .          
+R3.gasolina .Espana               .              .            +INF             .          
+R3.gasolina .Portugal             .              .            +INF             .          
+R3.gasolina .Francia              .              .            +INF             .          
+R3.gasolina .NorteAfrica          .              .            +INF             .          
+R3.gasoil   .Espana               .              .            +INF             .          
+R3.gasoil   .Portugal             .              .            +INF             .          
+R3.gasoil   .Francia              .              .            +INF             .          
+R3.gasoil   .NorteAfrica          .              .            +INF             .          
+R3.queroseno.Espana               .              .            +INF             .          
+R3.queroseno.Portugal             .              .            +INF             .          
+R3.queroseno.Francia              .              .            +INF             .          
+R3.queroseno.NorteAfrica          .              .            +INF             .          
+
+                           LOWER          LEVEL          UPPER         MARGINAL
+
+---- EQU penalizac~        -INF             .             2.0000          .          
+---- EQU definir_s~          .              .              .             1.4941      
+
+---- EQU min_compra_suministrador  
+
+         LOWER          LEVEL          UPPER         MARGINAL
+
+A   -400000.0000   -239779.0055        +INF             .          
+B   -400000.0000    -79558.0110        +INF             .          
+C   -400000.0000   -160220.9945        +INF             .          
+D   -400000.0000   -160220.9945        +INF             .          
+
+---- EQU max_compra_suministrador  
+
+         LOWER          LEVEL          UPPER         MARGINAL
+
+A        -INF      -160220.9945          .              .          
+B        -INF             .              .             2.4902      
+C        -INF      -480662.9834          .              .          
+D        -INF      -480662.9834          .              .          
+
+                           LOWER          LEVEL          UPPER         MARGINAL
+
+---- EQU obj2                .              .              .             1.0000      
+
+---- VAR x  
+
+         LOWER          LEVEL          UPPER         MARGINAL
+
+A          .        320441.9890        +INF             .          
+B          .        480662.9834        +INF             .          
+C          .              .            +INF          -53.0000      
+D          .              .            +INF           -5.4864      
+
+---- VAR y  
+
+            LOWER          LEVEL          UPPER         MARGINAL
+
+A.R1          .        149013.4175        +INF             .          
+A.R2          .        171428.5714        +INF             .          
+A.R3          .              .            +INF          -50.0219      
+B.R1          .        480662.9834        +INF             .          
+B.R2          .              .            +INF           -0.0997      
+B.R3          .              .            +INF          -54.9621      
+C.R1          .              .            +INF             .          
+C.R2          .              .            +INF             .          
+C.R3          .              .            +INF           -4.2309      
+D.R1          .              .            +INF           -0.2179      
+D.R2          .              .            +INF             .          
+D.R3          .              .            +INF          -47.5145      
+
+---- VAR z  
+
+                                LOWER          LEVEL          UPPER         MARGINAL
+
+R1.gasolina .Espana               .       2.0000000E+7        +INF             .          
+R1.gasolina .Portugal             .              .            +INF            EPS         
+R1.gasolina .Francia              .       1.0000000E+7        +INF             .          
+R1.gasolina .NorteAfrica          .       1.9182005E+7        +INF             .          
+R1.gasoil   .Espana               .       1.5000000E+7        +INF             .          
+R1.gasoil   .Portugal             .              .            +INF             .          
+R1.gasoil   .Francia              .       8000000.0000        +INF             .          
+R1.gasoil   .NorteAfrica          .              .            +INF           -0.0541      
+R1.queroseno.Espana               .       7258089.9763        +INF             .          
+R1.queroseno.Portugal             .              .            +INF           -0.0500      
+R1.queroseno.Francia              .              .            +INF            EPS         
+R1.queroseno.NorteAfrica          .              .            +INF           -0.0300      
+R2.gasolina .Espana               .              .            +INF            EPS         
+R2.gasolina .Portugal             .       6524861.8785        +INF             .          
+R2.gasolina .Francia              .              .            +INF            EPS         
+R2.gasolina .NorteAfrica          .       5817995.2644        +INF             .          
+R2.gasoil   .Espana               .              .            +INF           -0.0301      
+R2.gasoil   .Portugal             .       6000000.0000        +INF             .          
+R2.gasoil   .Francia              .              .            +INF           -0.0301      
+R2.gasoil   .NorteAfrica          .              .            +INF           -0.0842      
+R2.queroseno.Espana               .       1714285.7143        +INF             .          
+R2.queroseno.Portugal             .              .            +INF           -0.0500      
+R2.queroseno.Francia              .              .            +INF            EPS         
+R2.queroseno.NorteAfrica          .              .            +INF           -0.0300      
+R3.gasolina .Espana               .              .            +INF             .          
+R3.gasolina .Portugal             .              .            +INF             .          
+R3.gasolina .Francia              .              .            +INF             .          
+R3.gasolina .NorteAfrica          .              .            +INF             .          
+R3.gasoil   .Espana               .              .            +INF             .          
+R3.gasoil   .Portugal             .              .            +INF             .          
+R3.gasoil   .Francia              .              .            +INF             .          
+R3.gasoil   .NorteAfrica          .              .            +INF             .          
+R3.queroseno.Espana               .              .            +INF             .          
+R3.queroseno.Portugal             .              .            +INF             .          
+R3.queroseno.Francia              .              .            +INF             .          
+R3.queroseno.NorteAfrica          .              .            +INF             .          
+
+                           LOWER          LEVEL          UPPER         MARGINAL
+
+---- VAR beneficio         -INF      5550739.5422        +INF             .          
+---- VAR barriles_~          .        801104.9724        +INF             .          
+
+---- VAR delta1  
+
+          LOWER          LEVEL          UPPER         MARGINAL
+
+R1          .             1.0000         1.0000   -500000.0000      
+R2          .             1.0000         1.0000   -700000.0000      
+R3          .              .             1.0000   -750000.0000      
+
+---- VAR delta2  
+
+                      LOWER          LEVEL          UPPER         MARGINAL
+
+R1.Espana               .             1.0000         1.0000         EPS         
+R1.Portugal             .              .             1.0000         EPS         
+R1.Francia              .             1.0000         1.0000         EPS         
+R1.NorteAfrica          .             1.0000         1.0000         EPS         
+R2.Espana               .             1.0000         1.0000         EPS         
+R2.Portugal             .             1.0000         1.0000         EPS         
+R2.Francia              .              .             1.0000         EPS         
+R2.NorteAfrica          .             1.0000         1.0000         EPS         
+R3.Espana               .              .             1.0000         EPS         
+R3.Portugal             .              .             1.0000         EPS         
+R3.Francia              .              .             1.0000         EPS         
+R3.NorteAfrica          .              .             1.0000         EPS         
+
+---- VAR delta3  
+
+                                LOWER          LEVEL          UPPER         MARGINAL
+
+R1.gasolina .Espana               .             1.0000         1.0000         EPS         
+R1.gasolina .Portugal             .              .             1.0000         EPS         
+R1.gasolina .Francia              .             1.0000         1.0000         EPS         
+R1.gasolina .NorteAfrica          .             1.0000         1.0000         EPS         
+R1.gasoil   .Espana               .             1.0000         1.0000         EPS         
+R1.gasoil   .Portugal             .              .             1.0000    904285.7143      
+R1.gasoil   .Francia              .             1.0000         1.0000         EPS         
+R1.gasoil   .NorteAfrica          .              .             1.0000         EPS         
+R1.queroseno.Espana               .             1.0000         1.0000         EPS         
+R1.queroseno.Portugal             .              .             1.0000         EPS         
+R1.queroseno.Francia              .              .             1.0000         EPS         
+R1.queroseno.NorteAfrica          .              .             1.0000         EPS         
+R2.gasolina .Espana               .              .             1.0000         EPS         
+R2.gasolina .Portugal             .             1.0000         1.0000         EPS         
+R2.gasolina .Francia              .              .             1.0000         EPS         
+R2.gasolina .NorteAfrica          .             1.0000         1.0000         EPS         
+R2.gasoil   .Espana               .              .             1.0000         EPS         
+R2.gasoil   .Portugal             .             1.0000         1.0000         EPS         
+R2.gasoil   .Francia              .              .             1.0000         EPS         
+R2.gasoil   .NorteAfrica          .              .             1.0000         EPS         
+R2.queroseno.Espana               .             1.0000         1.0000         EPS         
+R2.queroseno.Portugal             .              .             1.0000         EPS         
+R2.queroseno.Francia              .              .             1.0000         EPS         
+R2.queroseno.NorteAfrica          .              .             1.0000         EPS         
+R3.gasolina .Espana               .              .             1.0000   1.3500000E+7      
+R3.gasolina .Portugal             .              .             1.0000   1.3500000E+7      
+R3.gasolina .Francia              .              .             1.0000   1.3500000E+7      
+R3.gasolina .NorteAfrica          .              .             1.0000   1.3500000E+7      
+R3.gasoil   .Espana               .              .             1.0000   1.2122486E+7      
+R3.gasoil   .Portugal             .              .             1.0000   1.3026772E+7      
+R3.gasoil   .Francia              .              .             1.0000   1.2122486E+7      
+R3.gasoil   .NorteAfrica          .              .             1.0000   1.0500000E+7      
+R3.queroseno.Espana               .              .             1.0000   4500000.0000      
+R3.queroseno.Portugal             .              .             1.0000   3000000.0000      
+R3.queroseno.Francia              .              .             1.0000   4500000.0000      
+R3.queroseno.NorteAfrica          .              .             1.0000   3600000.0000      
+
+                           LOWER          LEVEL          UPPER         MARGINAL
+
+---- VAR phi                 .              .             1.0000   -100000.0000      
+
+---- VAR sigma  
+
+            LOWER          LEVEL          UPPER         MARGINAL
+
+A.R1          .             1.0000         1.0000         EPS         
+A.R2          .             1.0000         1.0000         EPS         
+A.R3          .              .             1.0000         EPS         
+B.R1          .             1.0000         1.0000         EPS         
+B.R2          .              .             1.0000         EPS         
+B.R3          .              .             1.0000         EPS         
+C.R1          .              .             1.0000   2.5734622E+7      
+C.R2          .              .             1.0000   2.5416193E+7      
+C.R3          .              .             1.0000         EPS         
+D.R1          .              .             1.0000         EPS         
+D.R2          .             1.0000         1.0000         EPS         
+D.R3          .              .             1.0000         EPS         
+
+---- VAR omega  
+
+         LOWER          LEVEL          UPPER         MARGINAL
+
+A          .             1.0000         1.0000         EPS         
+B          .             1.0000         1.0000         EPS         
+C          .              .             1.0000         EPS         
+D          .              .             1.0000         EPS         
+
+
+**** REPORT SUMMARY :        0     NONOPT
+                             0 INFEASIBLE
+                             0  UNBOUNDED
+GAMS 49.3.0  7de46a92 Mar 18, 2025          WEX-WEI x86 64bit/MS Windows - 05/21/25 18:20:41 Page 19
+G e n e r a l   A l g e b r a i c   M o d e l i n g   S y s t e m
+E x e c u t i o n
+
+
+----    288 VARIABLE x.L  
+
+A 320441.989,    B 480662.983
+
+
+----    288 VARIABLE y.L  
+
+           R1          R2
+
+A  149013.418  171428.571
+B  480662.983
+
+
+----    288 VARIABLE z.L  
+
+                  Espana    Portugal     Francia  NorteAfri~
+
+R1.gasolina  2.000000E+7             1.000000E+7 1.918200E+7
+R1.gasoil    1.500000E+7             8000000.000
+R1.queroseno 7258089.976
+R2.gasolina              6524861.878             5817995.264
+R2.gasoil                6000000.000
+R2.queroseno 1714285.714
+
+
+----    288 VARIABLE delta1.L  
+
+R1 1.000,    R2 1.000
+
+
+----    288 VARIABLE delta2.L  
+
+        Espana    Portugal     Francia  NorteAfri~
+
+R1       1.000                   1.000       1.000
+R2       1.000       1.000                   1.000
+
+
+----    288 VARIABLE delta3.L  
+
+                  Espana    Portugal     Francia  NorteAfri~
+
+R1.gasolina        1.000                   1.000       1.000
+R1.gasoil          1.000                   1.000
+R1.queroseno       1.000
+R2.gasolina                    1.000                   1.000
+R2.gasoil                      1.000
+R2.queroseno       1.000
+
+
+----    288 VARIABLE sigma.L  
+
+           R1          R2
+
+A       1.000       1.000
+B       1.000
+D                   1.000
+
+
+----    288 VARIABLE omega.L  
+
+A 1.000,    B 1.000
+
+
+----    288 VARIABLE phi.L                 =        0.000  
+            VARIABLE beneficio.L           =  5550739.542  
+
+
+EXECUTION TIME       =        0.187 SECONDS      4 MB  49.3.0 7de46a92 WEX-WEI
+
+
+USER: GAMS Demo, for EULA and demo limitations see   G250131/0001CB-GEN
+      https://www.gams.com/latest/docs/UG%5FLicense.html         DC0000
+
+
+**** FILE SUMMARY
+
+Input      C:\Users\DaniElBot\OneDrive\Documentos\MAT2425_MEGI_TG2_Grupo7_HRR.gms
+Output     C:\Users\DaniElBot\AppData\Local\Microsoft\Windows\INetCache\IE\EIB33Z8W\MAT2425_MEGI_TG2_Grupo7_HRR.lst
